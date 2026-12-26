@@ -16,7 +16,7 @@ function breaker(d, x, z, t, lam, spd, brk, zone, tail, amp) {
   const env = smooth(zone, zone * .35, d) * smooth(-tail, -tail * .15, d); if (env <= .001) return 0;
   const ph = (d + spd * t) / lam + (noiseR(x * .0052, z * .0052) - .5) * 1.5, id = Math.floor(ph), f = ph - id, h1 = hash12(id, 7);
   const A = amp * env * (.35 + .65 * h1) * smooth(.34, .58, noiseR(x * .0031 + id * .37, z * .0031 + h1, softPix, SOFT)); const broke = smooth(brk, brk * .25, d), q = f - .42, w = q < 0 ? .085 - .05 * broke : .17 + .07 * broke;
-  let h = Math.exp(-q * q / (w * w)); if (q >= 0) h *= 1 - broke * .35; return A * h;
+  return A * Math.exp(-q * q / (w * w)) * (1 - broke * .35 * smooth(0, .11, q));
 }
 export function waterHeight(x, z, t = U.uTime.value) {
   let qx = x, qz = z, y = 0; const g = Math.sqrt(9.81);
@@ -108,7 +108,7 @@ void main(){
     vec3 col=mirror; float ew=0.;
     if(F<1.){ vec3 sky=skyColor(normalize(rf),.55)*vec3(.82,1.02,1.04)*1.15; col=mix(sky,mirror,F); ew=(1.-F); }
     float edge=smoothstep(.0,.10,abs(ci-.66)); col+=uWaterShallow*sun*(1.-edge)*.25; col+=uSunColor*pow(sat(dot(normalize(rf+1e-4),uTrueSun)),60.)*ew*1.6;
-    float fm=s0.z*.8+wk*.7; float lc=texture2D(uLace,vP*.19).r; col=mix(col,vec3(.62,.86,.90)*sun*1.1,smoothstep(1.-fm,1.25-fm*.6,lc+.15)*.75);
+    vec4 lu=texture2D(uLace,vP*.021+vec2(0.,uTime*.002)); float fm=smoothstep(0.,.22,s0.z)*(.18+.40*sat(s0.z)+(lu.g-.5)*.9)+wk*.7; fm=max(fm,0.); float lc=texture2D(uLace,vP*.19).r; col=mix(col,vec3(.62,.86,.90)*sun*1.1,smoothstep(1.-fm,1.25-fm*.6,lc+.15)*.75);
     gl_FragColor=vec4(col,0.); return; } // alpha 0 marks a sea pixel for the ink pass
   if(dot(N,V)<.02) N=normalize(N+V*(.04-dot(N,V)));
   float nv=sat(dot(N,V));
@@ -131,9 +131,13 @@ void main(){
   sp=mix(sp,smoothstep(.25,1.6,sp)*3.2,.55); col+=uSunColor*min(sp,9.)*mix(1.,.65,uNight)*(1.-.6*F);
   // foam
   float edge=smoothstep(.55,.0,thick)*smoothstep(0.,.05,thick)*smoothstep(200.,40.,dist); float wash=smoothstep(5.,.0,t.g)*(.45+.25*sin(uTime*.62+big*14.));
-  float cap=smoothstep(.66,1.15,vW.y/(.55+t.b*.7))*t.b*smoothstep(.52,.80,gust)*.55*(1.-.7*farK); float foam=s0.z*1.15+edge*.62+max(wash,0.)*.55*step(0.,vert)+cap+wk;
-  vec2 fuv=vP+N.xz*.6; float lc=texture2D(uLace,fuv*.115+vec2(uTime*.006,0.)).r*.62+texture2D(uLace,rot2(.7)*fuv*.31-vec2(0.,uTime*.01)).r*.5; float fs=sat(foam); float m=smoothstep(1.-fs,1.-fs*.55+.10,lc+fs*.32); float soft=smoothstep(.15,1.,fs)*.35;
-  vec3 fc=mix(uHorizon*.55+uZenith*.18,uSunColor*.72+uHorizon*.32,smoothstep(.0,.8,dot(N,uSunDir)*.8+lc*.35)); col=mix(col,fc,sat(m*.92+soft));
+  float cap=smoothstep(.66,1.15,vW.y/(.55+t.b*.7))*t.b*smoothstep(.52,.80,gust)*.55*(1.-.7*farK); 
+  // a broken wave: thick and churning at its front, then torn into thinner and thinner lace as it ages
+  float fresh=smoothstep(.80,1.,s0.z), seen=smoothstep(0.,.22,s0.z); float torn=texture2D(uLace,vP*.021+vec2(0.,uTime*.002)).g-.5;
+  float surfF=seen*(.20+.42*sat(s0.z)+torn*1.1*(1.-.35*fresh))+fresh*.21; float foam=max(surfF,0.)+edge*.62+max(wash,0.)*.55*step(0.,vert)+cap+wk;
+  vec2 fuv=vW.xz+N.xz*.6; float lc=texture2D(uLace,fuv*.115+vec2(uTime*.006,0.)).r*.62+texture2D(uLace,rot2(.7)*fuv*.31-vec2(0.,uTime*.01)).r*.5; float fs=sat(foam); float m=smoothstep(1.-fs,1.-fs*.55+.10,lc+fs*.32); float soft=smoothstep(.15,1.,fs)*mix(.35,.16,seen);
+  vec2 lq=fuv*.21+vec2(uTime*.006,-uTime*.004), ld=normalize(uSunDir.xz+vec2(1e-4))*.021; vec4 l0=texture2D(uLace,lq),l1=texture2D(uLace,lq+ld); float relief=sat(.5+((l0.g-l1.g)*1.6+(l0.a-l1.a))*3.); // lumps, lit from the side of the sun
+  vec3 fc=mix(uHorizon*.55+uZenith*.18,uSunColor*.72+uHorizon*.32,smoothstep(.0,.8,dot(N,uSunDir)*.8+lc*.35)); fc*=mix(mix(vec3(.60,.80,.86),vec3(.46,.72,.80),fresh),vec3(1.05),relief); fc=mix(mix(col,fc,.55),fc,smoothstep(.1,.75,m)); col=mix(col,fc,sat(m*.92+soft));
   col=mix(col,bed,smoothstep(.09,.0,thick)*smoothstep(60.,10.,dist));
   gl_FragColor=vec4(airFog(col,vW),0.);
 }` });

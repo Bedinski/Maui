@@ -55,7 +55,7 @@ vec3 breaker(float d,vec2 p,float lam,float spd,float brk,float zone,float tail,
   float h1=hash12(vec2(id,7.)); float along=textureLod(uNoise,p*.0031+vec2(id*.37,h1),5.).r;
   float A=amp*env*mix(.35,1.,h1)*smoothstep(.34,.58,along); // read soft, so a wave tapers off at its ends
   float broke=smoothstep(brk,brk*.25,d); float least=min(broad/lam,.20),fr=max(mix(.085,.035,broke),least),bk=max(mix(.17,.24,broke),least);
-  float x=f-.42; float w=x<0.?fr:bk; float h=exp(-x*x/(w*w)); h=mix(h,h*(1.-broke*.35),step(0.,x));
+  float x=f-.42; float w=x<0.?fr:bk; float h=exp(-x*x/(w*w)); h*=1.-broke*.35*smoothstep(0.,max(.11,least*1.6),x); // the water drops away behind the lip, gently enough for the mesh
   float foam=broke*(smoothstep(-.06,.0,x)*exp(-max(x,0.)*3.2))+smoothstep(.72,1.,h)*smoothstep(brk*1.9,brk,d)*.8;
   return vec3(A*h,A*h*h*mix(.5,1.5,broke),foam*sat(A*2.2/amp));
 }
