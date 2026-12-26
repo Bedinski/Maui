@@ -1,6 +1,8 @@
 // Shader code shared by every material: sky, waves, under-water light, haze.
+import { quality } from './globals.js';
 export const WAVES = 6;
-export const GLSL_UNI = /* glsl */`
+// Reads inside branches and loops name their mip level: otherwise graphics drivers must run every branch for every pixel.
+export const GLSL_UNI = (quality.lite ? '#define LITE\n' : '') + /* glsl */`
 uniform float uTime; uniform vec3 uCamPos; uniform vec3 uSunDir; uniform vec3 uSunColor; uniform vec3 uTrueSun;
 uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uGlow; uniform vec3 uCloudLit; uniform vec3 uCloudShade; uniform float uNight;
 uniform sampler2D uHeightTex; uniform sampler2D uSurfTex; uniform sampler2D uSplatTex; uniform sampler2D uNoise; uniform sampler2D uLace;
@@ -27,10 +29,7 @@ vec3 cloudLight(vec4 c,vec3 d){
   return mix(skyBase(normalize(vec3(d.x,.02,d.z))),col,c.b);
 }
 vec3 skyColor(vec3 d,float disc){
-  vec3 c=skyBase(d); float y=max(d.y,0.);
-  // thin brushed cirrus
-  if(d.y>.02){ vec2 q=d.xz/(d.y+.18); float s=texture2D(uNoise,q*vec2(.05,.17)*rot2(.5)+uTime*.0006).g; float m=texture2D(uNoise,q*.045+.3).r;
-    float ci=smoothstep(.52,.95,s)*smoothstep(.42,.75,m)*smoothstep(.03,.25,d.y); c=mix(c,uCloudLit*.75+uCloudShade*.5,ci*.0*(1.-uNight*.8)); }
+  vec3 c=skyBase(d);
   if(uNight>.01&&d.y>0.){ vec3 g=floor(d*170.); float h=fract(sin(dot(g,vec3(12.9898,78.233,37.719)))*43758.5453); vec3 fr=fract(d*170.)-.5;
     c+=vec3(.75,.85,1.)*step(.9965,h)*smoothstep(.45,.05,length(fr))*uNight*sat(d.y*4.)*(1.+sin(uTime*3.+h*900.)*.35)*1.6; }
   float mu=dot(d,uTrueSun);
@@ -47,12 +46,12 @@ vec3 airFog(vec3 col,vec3 wp){
 }
 `;
 export const GLSL_WAVES = /* glsl */`
-vec4 terr(vec2 p){ return texture2D(uHeightTex,(p+512.5)/1024.); }
+vec4 terr(vec2 p){ return textureLod(uHeightTex,(p+512.5)/1024.,0.); }
 // one travelling breaker: x = height, y = forward throw, z = foam
 vec3 breaker(float d,vec2 p,float lam,float spd,float brk,float zone,float tail,float amp){
   float env=smoothstep(zone,zone*.35,d)*smoothstep(-tail,-tail*.15,d); if(env<=.001) return vec3(0.);
-  float wob=(texture2D(uNoise,p*.0052).r-.5)*1.5; float ph=(d+spd*uTime)/lam+wob; float id=floor(ph),f=fract(ph);
-  float h1=hash12(vec2(id,7.)); float along=texture2D(uNoise,p*.0031+vec2(id*.37,h1)).r;
+  float wob=(textureLod(uNoise,p*.0052,2.).r-.5)*1.5; float ph=(d+spd*uTime)/lam+wob; float id=floor(ph),f=fract(ph);
+  float h1=hash12(vec2(id,7.)); float along=textureLod(uNoise,p*.0031+vec2(id*.37,h1),2.).r;
   float A=amp*env*mix(.35,1.,h1)*smoothstep(.30,.62,along);
   float broke=smoothstep(brk,brk*.25,d); float fr=mix(.085,.035,broke),bk=mix(.17,.24,broke);
   float x=f-.42; float w=x<0.?fr:bk; float h=exp(-x*x/(w*w)); h=mix(h,h*(1.-broke*.35),step(0.,x));

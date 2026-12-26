@@ -41,7 +41,7 @@ void main(){ float a=(vUv.x-.5)*6.2831853; float sy=vUv.y*vUv.y; float ch=sqrt(m
     this.fade = new Pass('uniform sampler2D a,b; uniform float k; void main(){ gl_FragColor=mix(texture2D(a,vUv),texture2D(b,vUv),k); }', { a: { value: null }, b: { value: null }, k: { value: 0 } });
     this.row = 0; this.k = 1;
     const dome = new THREE.Mesh(new THREE.SphereGeometry(8000, 48, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: U, vertexShader: 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); gl_Position=p.xyww*vec4(1.,1.,.999999,1.); }', fragmentShader: GLSL_ALL + 'varying vec3 vD; void main(){ vec3 d=normalize(vD); vec3 c=d.y>-.004?skyColor(normalize(vec3(d.x,max(d.y,0.),d.z)),1.):hazeColor(d); gl_FragColor=vec4(c,1.); }' }));
-    dome.frustumCulled = false; dome.renderOrder = -10; scene.add(dome); this.dome = dome;
+    dome.frustumCulled = false; dome.renderOrder = 9; scene.add(dome); this.dome = dome;
     this.sun = new THREE.DirectionalLight(0xffffff, 3); const s = this.sun.shadow; this.sun.castShadow = true; s.mapSize.setScalar(quality.lite ? 1024 : 2048); const c = s.camera; c.left = -62; c.right = 62; c.top = 62; c.bottom = -62; c.near = 1; c.far = 420; s.bias = -0.0006; s.normalBias = 0.05; s.radius = 1.6; scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); scene.add(this.hemi); this.setTime(this.hour);
   }

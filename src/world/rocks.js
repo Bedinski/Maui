@@ -13,7 +13,7 @@ const cap = (px, py, pz, a, b, r, r2 = r) => { const bx = b[0] - a[0], by = b[1]
 export const volumes = [];
 class Volume {
   constructor(cx, cy, cz, sx, sy, sz, cell, field) {
-    Object.assign(this, { cell, nx: Math.ceil(sx / cell) + 1, ny: Math.ceil(sy / cell) + 1, nz: Math.ceil(sz / cell) + 1 }); this.ox = cx - sx / 2; this.oy = cy - sy / 2; this.oz = cz - sz / 2;
+    Object.assign(this, { cell, nx: Math.ceil(sx / cell) + 1, ny: Math.ceil(sy / cell) + 1, nz: Math.ceil(sz / cell) + 1 }); this.ox = cx - sx / 2; this.oy = cy - sy / 2; this.oz = cz - sz / 2; this.ex = this.ox + (this.nx - 1) * cell; this.ey = this.oy + (this.ny - 1) * cell; this.ez = this.oz + (this.nz - 1) * cell;
     const { nx, ny, nz } = this, d = this.d = new Float32Array(nx * ny * nz); let k = 0;
     for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) d[k++] = field(this.ox + x * cell - cx, this.oy + y * cell, this.oz + z * cell - cz, this.ox + x * cell, this.oz + z * cell);
   }
@@ -29,13 +29,13 @@ class Volume {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setIndex(I); return g;
   }
 }
-export function rockDist(x, y, z) { let m = 1e3; for (const v of volumes) { const d = v.at(x, y, z); if (d < m) m = d; } return m; }
+export function rockDist(x, y, z) { let m = 1e3; for (const v of volumes) { if (x < v.ox || x > v.ex || z < v.oz || z > v.ez || y < v.oy || y > v.ey) continue; const d = v.at(x, y, z); if (d < m) m = d; } return m; }
 export function rockNormal(x, y, z, out) { const e = 0.35; return out.set(rockDist(x + e, y, z) - rockDist(x - e, y, z), rockDist(x, y + e, z) - rockDist(x, y - e, z), rockDist(x, y, z + e) - rockDist(x, y, z - e)).normalize(); }
 export function buildRocks(scene) {
   const rough = (x, y, z, a = 1) => fbm3(x * 0.13, y * 0.11, z * 0.13, 3) * 2.6 * a + (1 - Math.abs(n3(x * 0.36, y * 0.30, z * 0.36))) * 0.75 * a + n3(x * 0.9, y * 0.8, z * 0.9) * 0.16 * a;
-  const mat = makeMat({ key: 'rock', roughness: .92, rim: .10, paint: .10, fragPars: GROUND_GLSL, albedo: `{ vec3 a=gN,b=gN; vec3 r=rockPaint(vWP,a,smoothstep(1.2,4.5,vWP.y)); vec3 f=reefPaint(vWP,b,1.); float k=smoothstep(.7,-1.4,vWP.y+(texture2D(uNoise,vWP.xz*.2).r-.5)*1.2); float shade=smoothstep(-.9,.1,gN.y); f=mix(f,mix(S(.46,.20,.34),S(.86,.48,.26),texture2D(uNoise,(vWP.xy+vWP.zy)*.12).g),(1.-shade)*.65);
- float tide=smoothstep(1.3,.5,vWP.y)*(1.-k); r=mix(r,S(.20,.20,.17),tide*.7); diffuseColor.rgb=mix(r,f,k); gN=normalize(mix(a,b,k)); }` });
-  this_mat = mat; const add = (v) => { volumes.push(v); const m = new THREE.Mesh(v.mesh(), mat); m.castShadow = m.receiveShadow = true; scene.add(m); v.obj = m; return v; };
+  const mat = makeMat({ key: 'rock', roughness: .92, rim: .10, paint: 0, fragPars: GROUND_GLSL, albedo: `{ footprint(); float k=smoothstep(.7,-1.4,vWP.y+(texture2D(uNoise,vWP.xz*.2).r-.5)*1.2),ha=0.,hb=0.; vec3 r=vec3(0.),f=vec3(0.); if(k<1.) r=rockPaint(vWP,gN,smoothstep(1.2,4.5,vWP.y),ha); if(k>0.) f=reefPaint(vWP,gN,1.,hb); float shade=smoothstep(-.9,.1,gN.y); f=mix(f,mix(S(.46,.20,.34),S(.86,.48,.26),texture2D(uNoise,(vWP.xy+vWP.zy)*.12).g),(1.-shade)*.65);
+ float tide=smoothstep(1.3,.5,vWP.y)*(1.-k); r=mix(r,S(.20,.20,.17),tide*.7); diffuseColor.rgb=mix(r,f,k); gN=bump(gN,mix(ha,hb,k),1.); }` });
+  this_mat = mat; const add = (v) => { volumes.push(v); const m = new THREE.Mesh(v.mesh(), mat); m.castShadow = m.receiveShadow = true; m.renderOrder = 4; scene.add(m); v.obj = m; return v; };
   // --- the grotto: an islet with a sunlit cave inside, entered from the reef side ---
   { const { x: gx, z: gz } = GROTTO; const sun = [0.52, 0.80, 0.30];
     add(new Volume(gx, -1, gz, 62, 38, 58, 0.62, (x, y, z, wx, wz) => {

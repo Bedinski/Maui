@@ -65,7 +65,7 @@ export class Plants {
     const K = []; const groves = [[GROTTO.x + 33, GROTTO.z + 30, 11], [GROTTO.x + 38, GROTTO.z - 8, 9], [marks.arch.x - 20, marks.arch.z + 2, 9], [marks.arch.x + 21, marks.arch.z - 5, 8], [marks.tail.x - 18, marks.tail.z + 4, 9]]; for (const [gx, gz, R] of groves) for (let i = 0; i < 34; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * R, x = gx + Math.cos(a) * d, z = gz + Math.sin(a) * d, h = heightAt(x, z); if (h > -5.2) continue; const top = Math.min(-h - .8, 9.5) * (.5 + r() * .48); K.push({ m: place(x, h - .1, z, r() * 6.28, 1, null, 0, top / 6.5), r: 6 }); }
     add(kelp(2), null, makeMat({ key: 'kelp', foliage: true, wind: 'sea', seaflex: .018, vertexColors: true, side: THREE.DoubleSide, roughness: .5, paint: .15 }), K, { d0: 1e3, d1: 75 }); K.forEach(k => k.m.elements[0] *= 1.15);
     // grass and sea grass
-    const pars = 'attribute vec4 aG; attribute float aT; varying vec3 vK;', q = quality.lite ? .26 : [.25, .55, 1][quality.level];
+    const pars = 'attribute vec4 aG; attribute float aT; varying vec3 vK;', q = quality.lite ? .26 : 1;
     this.grass = carpet(scene, { count: 30000 * q | 0, range: 54, blades: 8, height: .36, mat: makeMat({ key: 'grass', foliage: true, side: THREE.DoubleSide, roughness: .8, rim: .05, paint: .1, vertPars: pars, fragPars: 'varying vec3 vK; vec3 S(float r,float g,float b){ return pow(vec3(r,g,b),vec3(2.2)); }',
       vert: CARPET(54, `s=smoothstep(.45,.85,sp.r+(nz.g-.5)*.5)*(1.-sp.g)*(1.-sp.b)*fade*(.45+aG.z*.75)*mix(.55,1.35,nz.r)*smoothstep(.4,1.8,lens); l*=vec3(1.+s*.2,s,1.+s*.2); float w=sin(uTime*1.5+b.x*.5+b.y*.4)+.5*sin(uTime*3.1+b.x*1.3); l.xz+=uWind.xy*aT*aT*s*(.10+.055*w)*uWind.z; vec2 pd=b-uPlayer.xz; float pl=length(pd); float pr=smoothstep(.9,.15,pl)*step(abs(ht.r-uPlayer.y),1.2); l.xz+=pd/max(pl,.01)*pr*aT*.22; l.y*=1.-.6*pr;`),
       albedo: `{ vec4 sf=texture2D(uSurfTex,(vWP.xz+512.5)/1024.); gN=normalize(vec3(sf.x*.8,1.,sf.y*.8)); vec3 c=mix(S(.20,.34,.10),mix(S(.50,.62,.20),S(.74,.72,.34),smoothstep(.5,.8,vK.z)),vK.x*.85+vK.y*.15); diffuseColor.rgb=c*mix(1.,.62,sf.b); }` }) });
@@ -73,5 +73,9 @@ export class Plants {
       vert: CARPET(46, `s=step(ht.r,-1.1)*smoothstep(.53,.66,nz.r+(texture2D(uNoise,b*.11).g-.5)*.18)*(1.-smoothstep(.25,.5,sp.a))*fade*(.6+aG.z)*smoothstep(-16.,-9.,ht.r)*smoothstep(.5,2.6,lens); l*=vec3(1.6,s,1.6); float w=sin(uTime*.85+b.x*.35+b.y*.31); l.xz+=vec2(.8,.6)*aT*aT*s*(.10+.17*w);`),
       albedo: `{ gN=vec3(0.,1.,0.); diffuseColor.rgb=mix(S(.16,.30,.14),mix(S(.42,.58,.22),S(.62,.66,.30),vK.y),vK.x); }` }) });
   }
-  update(cam, fr, under) { for (const c of [this.grass, this.weed]) c.geometry.instanceCount = quality.lean ? c.userData.max >> 1 : c.userData.max; const deep = quality.lite && cam.position.y < -2; for (const s of this.sets) { if (deep && s.jungle) { s.a.visible = s.b.visible = false; continue; } s.update(cam, fr); } this.grass.visible = cam.position.y > -1 && cam.position.y < 60; this.weed.visible = quality.lite ? cam.position.y < 2.4 && heightAt(cam.position.x, cam.position.z) < .3 : cam.position.y < 12; }
+  update(cam, fr, under) {
+    const p = cam.position, k = quality.lite ? (quality.lean ? .5 : 1) : [.3, .6, 1][quality.level]; for (const c of [this.grass, this.weed]) c.geometry.instanceCount = c.userData.max * k | 0; for (const s of this.sets) s.update(cam, fr);
+    // both carpets follow the camera: skip them where there is no land, or no sea bed, close enough to grow on
+    const n = this.near ||= { x: 1e9, z: 1e9, land: true, bed: true }; if (Math.hypot(p.x - n.x, p.z - n.z) > 3) { n.x = p.x; n.z = p.z; let a = -1e9, b = 1e9; for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const h = heightAt(p.x + i * 7.5, p.z + j * 7.5); if (h > a) a = h; if (h < b) b = h; } n.land = a > .2; n.bed = b < -.9; }
+    this.grass.visible = n.land && p.y > -1 && p.y < 60; this.weed.visible = n.bed && (quality.lite ? p.y < 2.4 && heightAt(p.x, p.z) < .3 : p.y < 12); }
 }

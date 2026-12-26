@@ -11,8 +11,15 @@ const LIGHTS = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
 	dotNL += pow( saturate( dot( -geometryViewDir, directLight.direction ) ), 4.0 ) * 0.55;
 	#else
 	float dotNL = smoothstep( 0.0, 0.26, rawNL ) * 0.66 + smoothstep( 0.32, 0.86, rawNL ) * 0.34;
-	#endif`).replace('reflectedLight.directSpecular += irradiance * specularBRDF', 'reflectedLight.directSpecular += min( specularBRDF, vec3( 6.0 ) ) * smoothstep( 0.0, 0.2, rawNL ) * directLight.color');
-const FRAG_LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= gSun;');
+	#endif`).replace('reflectedLight.directSpecular += irradiance * specularBRDF', 'reflectedLight.directSpecular += min( specularBRDF, vec3( 6.0 ) ) * smoothstep( 0.0, 0.2, rawNL ) * directLight.color')
+  // there is no mirror picture of the surroundings here, so skip its maths, and use the plain form for sky light
+  + `
+#undef RE_IndirectSpecular
+#undef RE_IndirectDiffuse
+#define RE_IndirectDiffuse( irr, p, n, v, c, m, rl ) rl.indirectDiffuse += ( irr ) * BRDF_Lambert( m.diffuseContribution ) * 0.955
+`;
+const FRAG_LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= gSun;')
+  .replace(/(getPointLightInfo\([^;]*;[\s\S]*?)(RE_Direct\([^;]*;)/, '$1if( directLight.color.r + directLight.color.g + directLight.color.b > 0.002 ) { $2 }'); // lamps that are off or far away cost nothing
 const WIND = {
   none: '',
   // trunks only lean; leaves flutter by how far they are from the trunk
@@ -66,7 +73,7 @@ vec4 worldPosition = wp4;
       .replace('#include <common>', `#include <common>\n${GLSL_ALL}\nvarying vec3 vWP; varying float vInst; vec3 gSun=vec3(1.); vec3 gAmb=vec3(1.); float gUnder=0.; vec3 gEmit=vec3(0.); vec3 gN=vec3(0.,1.,0.);\n${fragPars}`)
       .replace('#include <lights_physical_pars_fragment>', LIGHTS)
       .replace('#include <color_fragment>', `#include <color_fragment>
-{ vec2 bp=abs(vWP.xz)+vWP.y*vec2(.73,.41); float br=texture2D(uNoise,bp*.31).g-.5, bl=texture2D(uNoise,bp*.047).r-.5; diffuseColor.rgb*=1.+(br*.9+bl*1.1)*${paint.toFixed(3)}; }
+${paint ? `{ vec2 bp=abs(vWP.xz)+vWP.y*vec2(.73,.41); float br=texture2D(uNoise,bp*.31).g-.5, bl=texture2D(uNoise,bp*.047).r-.5; diffuseColor.rgb*=1.+(br*.9+bl*1.1)*${paint.toFixed(3)}; }` : ''}
 ${(foliage || wind !== 'none') && !/grass|weed/.test(key) ? '{ float cd=length(vWP-uCamPos); if(cd<1.3&&ign(gl_FragCoord.xy)>smoothstep(.45,1.3,cd)) discard; }' : ''}
 diffuseColor.rgb=clamp(diffuseColor.rgb,vec3(.004),vec3(1.));
 gUnder=smoothstep(.12,-.18,vWP.y);`)

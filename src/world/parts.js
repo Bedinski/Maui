@@ -14,6 +14,13 @@ export class Kit {
   geo() { return mergeGeometries(this.g, false); }
   mesh(mat = kitMat()) { const m = new THREE.Mesh(this.geo(), mat); m.castShadow = m.receiveShadow = true; return m; }
 }
-let _km; export const kitMat = () => _km || (_km = makeMat({ key: 'kit', vertexColors: true, roughness: .75, rim: .22, paint: .22, side: THREE.DoubleSide }));
+// several small meshes that share a material become one, so they cost one draw call
+export function fuse(group, keep = []) {
+  const by = new Map(); group.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(group.matrixWorld).invert(), all = []; group.traverse(m => { if (m.isMesh && !keep.includes(m)) all.push(m); });
+  for (const m of all) { let g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k); g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)); by.has(m.material) ? by.get(m.material).push(g) : by.set(m.material, [g]); m.removeFromParent(); }
+  for (const [mat, L] of by) { const m = new THREE.Mesh(mergeGeometries(L, false), mat); m.castShadow = true; m.frustumCulled = false; group.add(m); } return group;
+}
+// one material for single objects and one for repeated ones: sharing it would make the renderer recheck the shader on every draw
+const _km = []; export const kitMat = (many = 0) => _km[many] || (_km[many] = makeMat({ key: 'kit', vertexColors: true, roughness: .75, rim: .22, paint: .22, side: THREE.DoubleSide }));
 export function rbox(w, h, d, b = .02) { b = Math.min(b, w * .45, h * .45, d * .45); const s = new THREE.Shape(), x = w / 2 - b, y = h / 2 - b; s.moveTo(-x, -y - b); s.lineTo(x, -y - b); s.quadraticCurveTo(x + b, -y - b, x + b, -y); s.lineTo(x + b, y); s.quadraticCurveTo(x + b, y + b, x, y + b); s.lineTo(-x, y + b); s.quadraticCurveTo(-x - b, y + b, -x - b, y); s.lineTo(-x - b, -y); s.quadraticCurveTo(-x - b, -y - b, -x, -y - b); const g = new THREE.ExtrudeGeometry(s, { depth: Math.max(d - b * 2, .001), bevelEnabled: true, bevelSize: b * .5, bevelThickness: b, bevelSegments: 1, curveSegments: 2 }); g.translate(0, 0, -(d - b * 2) / 2); return g; }
 export const tube = (pts, r, seg = 20, rs = 6) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => V(...p))), seg, r, rs);

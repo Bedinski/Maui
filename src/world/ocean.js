@@ -50,13 +50,13 @@ ${w.map(v => `ph=dot(p,vec2(${v[0].toFixed(1)},${v[1].toFixed(1)}))-uTime*${(v[2
     this.cScene = new THREE.Scene(); const m = new THREE.Mesh(g, this.cMat); m.frustumCulled = false; this.cScene.add(m); this.cCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   }
   initSurface(scene) {
-    const lt = quality.lite, A = lt ? 220 : 400, R = lt ? 150 : 250, pos = new Float32Array((A * R + 1) * 3), idx = []; const rad = j => { const i = j * 250 / R; return .35 * Math.pow(1.0415, i) + i * .055; };
+    const disc = (A, R) => { const pos = new Float32Array((A * R + 1) * 3), idx = []; const rad = j => { const i = j * 250 / R; return .35 * Math.pow(1.0415, i) + i * .055; };
     for (let i = 0; i < R; i++) { const rr = i > R - 3 ? 9000 : rad(i); for (let a = 0; a < A; a++) { const t = (a + (i & 1) * .5) / A * Math.PI * 2, k = (1 + i * A + a) * 3; pos[k] = Math.cos(t) * rr; pos[k + 2] = Math.sin(t) * rr; } }
     for (let a = 0; a < A; a++) idx.push(0, 1 + (a + 1) % A, 1 + a);
     for (let i = 0; i < R - 1; i++) for (let a = 0; a < A; a++) { const p = 1 + i * A + a, q = 1 + i * A + (a + 1) % A, r = p + A, s = q + A; if (i & 1) idx.push(p, q, s, p, s, r); else idx.push(p, q, r, q, s, r); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); return g; }; this.plain = disc(220, 150); this.fine = quality.lite ? this.plain : disc(400, 250); const g = this.fine;
     this.mat = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, uniforms: { ...U, tScene: { value: null }, tDepth: { value: null }, uProj: { value: new THREE.Matrix4() }, uView: { value: new THREE.Matrix4() }, uNF: { value: new THREE.Vector2(.12, 9000) }, uWake: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4(0, 0, -99, 0)) } },
+      side: THREE.DoubleSide, uniforms: { ...U, tScene: { value: null }, tDepth: { value: null }, uVP: { value: new THREE.Matrix4() }, uView: { value: new THREE.Matrix4() }, uWakeOn: { value: 0 }, uNF: { value: new THREE.Vector2(.12, 9000) }, uWake: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4(0, 0, -99, 0)) } },
       vertexShader: `${GLSL_UNI}
 float hash12(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);} mat2 rot2(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);} float sat(float x){return clamp(x,0.,1.);}
 ${GLSL_ALL.slice(GLSL_ALL.indexOf('vec4 terr('), GLSL_ALL.indexOf('const vec3 ABS_DOWN'))}
@@ -68,28 +68,44 @@ void main(){ vec2 p=position.xz+uCamPos.xz; float dist=length(position.xz); vP=p
  d.xz+=dir*s.y; d.y+=s.x; d.y+=rippleA(p).x*rip*smoothstep(90.,30.,dist)+rippleB(p).x*rip*smoothstep(16.,5.,dist);
  vec3 w=vec3(p.x,0.,p.y)+d; vW=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
       fragmentShader: `${GLSL_ALL}
-uniform sampler2D tScene; uniform sampler2D tDepth; uniform mat4 uProj; uniform mat4 uView; uniform vec2 uNF; uniform vec4 uWake[8];
+uniform sampler2D tScene; uniform sampler2D tDepth; uniform mat4 uVP; uniform mat4 uView; uniform vec2 uNF; uniform vec4 uWake[8]; uniform float uWakeOn;
+#ifdef LITE
+#define SN 9
+#define SK 3
+#define SGROW 1.3
+#define SDIV 20.
+#define SFAR 220.
+#define SUNDER 26.
+#else
+#define SN 13
+#define SK 4
+#define SGROW 1.13
+#define SDIV 18.
+#define SFAR 420.
+#define SUNDER 50.
+#endif
 varying vec2 vP; varying vec3 vW; varying float vThrow;
 float lin(float z){ return uNF.x*uNF.y/(uNF.y-z*(uNF.y-uNF.x)); }
 // follow a reflected ray through the picture we already have
-vec4 ssr(vec3 o,vec3 d,float len){ float t=.25; float st=len/18.; t+=st*ign(gl_FragCoord.xy); float prev=0.;
-  for(int i=0;i<18;i++){ vec3 p=o+d*t; vec4 c=uProj*vec4((uView*vec4(p,1.)).xyz,1.); if(c.w<.1) break; vec2 uv=c.xy/c.w*.5+.5; if(uv.x<0.||uv.x>1.||uv.y<0.||uv.y>1.) break;
-    float z=lin(texture2D(tDepth,uv).x); if(z<c.w-.05){ if(c.w-z<st*2.2+t*.06){ float a=prev,b=t; for(int k=0;k<4;k++){ float m=(a+b)*.5; vec3 q=o+d*m; vec4 cc=uProj*vec4((uView*vec4(q,1.)).xyz,1.); vec2 u2=cc.xy/cc.w*.5+.5; if(lin(texture2D(tDepth,u2).x)<cc.w) b=m; else a=m; uv=u2; } vec2 e=smoothstep(vec2(0.),vec2(.12),uv)*smoothstep(vec2(1.),vec2(.88),uv); return vec4(texture2D(tScene,uv).rgb,e.x*e.y*smoothstep(1.,.55,t/len/1.6)); } }
-    prev=t; t+=st; st*=1.13; } return vec4(0.); }
+// (a straight line stays straight on the screen, so each step is one addition and one read)
+vec4 ssr(vec3 o,vec3 d,float len){ vec4 c0=uVP*vec4(o,1.),cd=uVP*vec4(d,0.); float st=len/SDIV,t=.25+st*ign(gl_FragCoord.xy),prev=0.,end=len*1.6;
+  for(int i=0;i<SN;i++){ vec4 c=c0+cd*t; if(c.w<.1||t>end) break; vec2 uv=c.xy/c.w*.5+.5; if(uv.x<0.||uv.x>1.||uv.y<0.||uv.y>1.) break;
+    float z=lin(textureLod(tDepth,uv,0.).x); if(z<c.w-.05&&c.w-z<st*2.2+t*.06){ float a=prev,b=t; for(int k=0;k<SK;k++){ float m=(a+b)*.5; vec4 cc=c0+cd*m; uv=cc.xy/cc.w*.5+.5; if(lin(textureLod(tDepth,uv,0.).x)<cc.w) b=m; else a=m; } vec2 e=smoothstep(vec2(0.),vec2(.12),uv)*smoothstep(vec2(1.),vec2(.88),uv); return vec4(textureLod(tScene,uv,0.).rgb,e.x*e.y*smoothstep(1.,.55,t/end)); }
+    prev=t; t+=st; st*=SGROW; } return vec4(0.); }
 void main(){
   vec3 toCam=uCamPos-vW; float dist=length(toCam); vec3 V=toCam/dist; vec4 t=terr(vP); if(max(abs(vP.x),abs(vP.y))>505.) t=vec4(-52.,400.,1.,300.);
   vec2 sl; swellAt(vP,t.b,sl); float rip=mix(.45,1.,t.b);
   float gust=smoothstep(.30,.72,texture2D(uNoise,vP*.0043+uTime*.0011).r); float farK=smoothstep(30.,700.,dist);
   vec4 ra=rippleA(vP),rb=rippleB(vP); sl+=ra.yz*rip*mix(.75,1.15,gust)*mix(1.,.55,farK); sl+=(rot2(-.61)*rb.yz)*rip*mix(.35,1.15,gust)*smoothstep(160.,12.,dist);
-  vec3 s0=surf(vP,t); float e=.35+dist*.003; vec4 tx=terr(vP+vec2(e,0.)),tz=terr(vP+vec2(0.,e)); vec3 sx=surf(vP+vec2(e,0.),tx),sz=surf(vP+vec2(0.,e),tz); sl+=clamp(vec2(sx.x-s0.x,sz.x-s0.x)/e,-1.6,1.6);
-  float wk=0.; for(int i=0;i<8;i++){ vec4 w=uWake[i]; float age=uTime-w.z; if(age<0.||age>5.) continue; vec2 dv=vP-w.xy; float r=length(dv),R=age*1.5+.15; float a=w.w*exp(-age*1.1)*exp(-pow((r-R)/(.22+age*.16),2.)); sl+=dv/max(r,.01)*a*cos((r-R)*9.)*1.1; wk+=a*.5+w.w*exp(-r*r*2.2)*exp(-age*1.5)*.7; }
+  vec3 s0=vec3(0.); if(t.g<47.||(t.a<89.&&t.b>.02)){ s0=surf(vP,t); if(s0.x>.002){ float e=.35+dist*.003; vec4 tx=terr(vP+vec2(e,0.)),tz=terr(vP+vec2(0.,e)); vec3 sx=surf(vP+vec2(e,0.),tx),sz=surf(vP+vec2(0.,e),tz); sl+=clamp(vec2(sx.x-s0.x,sz.x-s0.x)/e,-1.6,1.6); } }
+  float wk=0.; if(uWakeOn>.5) for(int i=0;i<8;i++){ vec4 w=uWake[i]; float age=uTime-w.z; if(age<0.||age>5.) continue; vec2 dv=vP-w.xy; float r=length(dv),R=age*1.5+.15; float a=w.w*exp(-age*1.1)*exp(-pow((r-R)/(.22+age*.16),2.)); sl+=dv/max(r,.01)*a*cos((r-R)*9.)*1.1; wk+=a*.5+w.w*exp(-r*r*2.2)*exp(-age*1.5)*.7; }
   vec3 N=normalize(vec3(-sl.x,1.,-sl.y)); vec2 scr=gl_FragCoord.xy/uRes; float sun=dot(uSunColor,vec3(.33));
   if(!gl_FrontFacing){ // ---- looking up at the surface from below ----
     vec3 n=-N; vec3 rd=-V; float ci=sat(dot(-rd,n)); vec3 rf=refract(rd,n,1.333); float camD=max(-uCamPos.y,0.);
-    vec3 rl=reflect(rd,n); vec3 rn=normalize(vec3(rl.x,-abs(rl.y),rl.z)); vec3 mirror=underInscatter(rn,camD)*1.25;
-    { float hb=t.r,tt=0.; vec2 q=vP; for(int k=0;k<2;k++){ tt=min((vW.y-hb)/max(-rn.y,.07),46.); q=vP+rn.xz*tt; hb=mix(hb,terr(q).r,.8); } vec4 sp=texture2D(uSplatTex,(q+512.5)/1024.); float bn=texture2D(uNoise,q*.07).r; vec3 bc=mix(vec3(.62,.54,.40),mix(vec3(.20,.17,.20),vec3(.42,.30,.16),bn),sp.a*.85); bc=mix(bc,vec3(.13,.26,.08),smoothstep(.55,.70,texture2D(uNoise,q*.031).r)*(1.-sp.a)*.6); float bd=max(-hb,0.); bc*=exp(-ABS_DOWN*bd)*sun*(.55+causticAt(vec3(q.x,hb,q.y),0.)*1.1); mirror=mix(mirror,underFog(bc,rn,tt,camD),smoothstep(45.,24.,tt)); } vec4 hit=ssr(vW-vec3(0.,.05,0.),rn,14.); mirror=mix(mirror,underFog(hit.rgb,rl,5.,camD),hit.a*.8);
+    vec3 rl=reflect(rd,n); vec3 rn=normalize(vec3(rl.x,-abs(rl.y),rl.z)); vec3 mirror=underInscatter(rn,camD)*1.25; float F=1.; if(dot(rf,rf)>.01){ float c2=rf.y; float r0=(1.333*ci-c2)/(1.333*ci+c2); float r1=(ci-1.333*c2)/(ci+1.333*c2); F=sat((r0*r0+r1*r1)*.5); }
+    if(F>.03){ float hb=t.r,tt=0.; vec2 q=vP; for(int k=0;k<2;k++){ tt=min((vW.y-hb)/max(-rn.y,.07),46.); q=vP+rn.xz*tt; hb=mix(hb,terr(q).r,.8); } vec4 sp=textureLod(uSplatTex,(q+512.5)/1024.,0.); float bn=textureLod(uNoise,q*.07,1.).r; vec3 bc=mix(vec3(.62,.54,.40),mix(vec3(.20,.17,.20),vec3(.42,.30,.16),bn),sp.a*.85); bc=mix(bc,vec3(.13,.26,.08),smoothstep(.55,.70,textureLod(uNoise,q*.031,1.).r)*(1.-sp.a)*.6); float bd=max(-hb,0.); bc*=exp(-ABS_DOWN*bd)*sun*(.55+causticAt(vec3(q.x,hb,q.y),0.)*1.1); mirror=mix(mirror,underFog(bc,rn,tt,camD),smoothstep(45.,24.,tt)); if(F>.10&&dist<SUNDER){ vec4 hit=ssr(vW-vec3(0.,.05,0.),rn,14.); mirror=mix(mirror,underFog(hit.rgb,rl,5.,camD),hit.a*.8*smoothstep(SUNDER,SUNDER*.6,dist)*smoothstep(.10,.25,F)); } }
     vec3 col=mirror; float ew=0.;
-    if(dot(rf,rf)>.01){ float c2=rf.y; float r0=(1.333*ci-c2)/(1.333*ci+c2); float r1=(ci-1.333*c2)/(ci+1.333*c2); float F=sat((r0*r0+r1*r1)*.5); vec3 sky=skyColor(normalize(rf),.55)*vec3(.82,1.02,1.04)*1.15; col=mix(sky,mirror,F); ew=(1.-F); }
+    if(F<1.){ vec3 sky=skyColor(normalize(rf),.55)*vec3(.82,1.02,1.04)*1.15; col=mix(sky,mirror,F); ew=(1.-F); }
     float edge=smoothstep(.0,.10,abs(ci-.66)); col+=uWaterShallow*sun*(1.-edge)*.25; col+=uSunColor*pow(sat(dot(normalize(rf+1e-4),uTrueSun)),60.)*ew*1.6;
     float fm=s0.z*.8+wk*.7; float lc=texture2D(uLace,vP*.19).r; col=mix(col,vec3(.62,.86,.90)*sun*1.1,smoothstep(1.-fm,1.25-fm*.6,lc+.15)*.75);
     gl_FragColor=vec4(col,1.); return; }
@@ -107,7 +123,7 @@ void main(){
   vec3 refr=bed*T+body*(1.-T*vec3(.6,.9,.95));
   // what it mirrors
   float F=.02+.98*pow(1.-nv,5.); F=mix(F,F*.62+.012,sat(farK+length(sl)*.35)); vec3 R=reflect(-V,N); R.y=abs(R.y)+.012; R=normalize(R);
-  vec3 refl=skyColor(R,0.); float rl=mix(18.,60.,sat(dist/60.)); vec4 hit=dist<420.?ssr(vW+N*.06,R,rl):vec4(0.); refl=mix(refl,hit.rgb,hit.a);
+  vec3 refl=skyColor(R,0.); float rl=mix(18.,60.,sat(dist/60.)); float sw=smoothstep(.03,.075,F)*smoothstep(SFAR,SFAR*.7,dist); if(sw>.01){ vec4 hit=ssr(vW+N*.06,R,rl); refl=mix(refl,hit.rgb,hit.a*sw); } // only where a mirror image would show
   vec3 col=mix(refr,refl,sat(F));
   // sun glitter: crisp dabs rather than a smooth smear
   float rough=mix(.0035,.022,farK)+dot(sl,sl)*.004; vec3 Hh=normalize(V+uSunDir); float nh=sat(dot(N,Hh)); float a2=rough; float dd=nh*nh*(a2-1.)+1.; float D=a2/(3.14159*dd*dd); float sp=D*.02*sat(dot(N,uSunDir)+.2);
@@ -123,5 +139,5 @@ void main(){
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.layers.set(1); this.mesh.renderOrder = 1; scene.add(this.mesh); this.wi = 0;
   }
   ripple(x, z, a = 1) { const w = this.mat.uniforms.uWake.value[this.wi++ % 8]; w.set(x, z, U.uTime.value, a); }
-  update() { const r = this.r; this.pA.render(r, this.A); this.pB.render(r, this.B); const c = r.getClearColor(new THREE.Color()), a = r.getClearAlpha(); r.setRenderTarget(this.C); r.setClearColor(0, 0); r.clear(); r.render(this.cScene, this.cCam); r.setRenderTarget(null); r.setClearColor(c, a); }
+  update() { const r = this.r, now = U.uTime.value, u = this.mat.uniforms; this.mesh.geometry = quality.level > 0 ? this.fine : this.plain; let on = 0; for (const w of u.uWake.value) if (now - w.z < 5) on = 1; u.uWakeOn.value = on; this.pA.render(r, this.A); this.pB.render(r, this.B); const c = r.getClearColor(new THREE.Color()), a = r.getClearAlpha(); r.setRenderTarget(this.C); r.setClearColor(0, 0); r.clear(); r.render(this.cScene, this.cCam); r.setRenderTarget(null); r.setClearColor(c, a); }
 }
