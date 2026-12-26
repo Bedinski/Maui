@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { U, clamp, lerp, smooth } from '../core/globals.js';
+import { U, clamp, lerp, smooth, quality } from '../core/globals.js';
 import { n2, fbm, ridged } from '../core/noise.js';
 export const N = 1024, H = 512;
 export const heights = new Float32Array(N * N), shore = new Float32Array(N * N), expo = new Float32Array(N * N), reefD = new Float32Array(N * N);
@@ -107,7 +107,7 @@ function surface() {
     surf[o] = nx; surf[o + 1] = nz; surf[o + 2] = can; surf[o + 3] = reef; ht[o] = h; ht[o + 1] = shore[k]; ht[o + 2] = expo[k]; ht[o + 3] = reefD[k];
   }
   // soften the canopy map so the ground darkens gently under trees
-  const mk = (data, type, fmt = THREE.RGBAFormat) => { const t = new THREE.DataTexture(data, N, N, fmt, type); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t; };
+  const mk = (data, type, fmt = THREE.RGBAFormat) => { if (quality.half && type === THREE.FloatType) { const f = THREE.DataUtils.toHalfFloat, h = new Uint16Array(data.length); for (let i = 0; i < h.length; i++) h[i] = f(data[i]); data = h; type = THREE.HalfFloatType; } const t = new THREE.DataTexture(data, N, N, fmt, type); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t; };
   U.uHeightTex.value = mk(ht, THREE.FloatType); U.uSurfTex.value = mk(surf, THREE.FloatType); U.uSplatTex.value = mk(splat, THREE.UnsignedByteType);
 }
 export function clearing(x, z, r, sand = 1) { for (let j = Math.floor(z - r - 2); j <= z + r + 2; j++) for (let i = Math.floor(x - r - 2); i <= x + r + 2; i++) { const k = (j + H) * N + i + H, d = Math.hypot(i - x, j - z), m = smooth(r + 1, r * 0.55, d); if (m > 0) { splat[k * 4 + 2] = Math.max(splat[k * 4 + 2], m * 255 * sand); canopy[k] *= 1 - m; } } U.uSplatTex.value.needsUpdate = true; }

@@ -1,0 +1,17 @@
+{
+  "name": "Castaway Reef",
+  "short_name": "Castaway Reef",
+  "description": "Build a camp, learn the reef and spear your supper.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#04181f",
+  "theme_color": "#04181f",
+  "icons": [
+    { "src": "icons/192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -6,7 +6,7 @@ A third-person survival game that runs in the browser, made with three.js and ha
 
 **Play:** https://bedinski.github.io/Maui/
 
-Use a computer with a mouse and keyboard, or a gamepad.
+Play on a phone or tablet with your thumbs, or on a computer with a mouse and keyboard or a gamepad.
 
 ## Controls
 
@@ -24,6 +24,18 @@ Use a computer with a mouse and keyboard, or a gamepad.
 | Q | Eat or drink |
 | Esc | Pause and settings |
 
+### On a phone or tablet
+
+| Thumb | Action |
+| --- | --- |
+| Left | Move. Push further to run or kick hard |
+| Right | Drag anywhere to look |
+| Gold hand | Use. One tap finishes the job |
+| Arrow | Jump, dive, come up for air |
+| Spear | Hold, drag to aim, let go to throw. Hold to reel in |
+
+It works both ways up, and best sideways. For full screen on an iPhone: Share, then Add to Home Screen. Graphics adjust themselves to the phone; you can also set them in the pause menu.
+
 ## Run it yourself
 
 ```
@@ -31,7 +43,7 @@ npm install
 npm run dev
 ```
 
-`npm run build` writes the finished site to `dist`.
+`npm run build` writes the finished site to `dist`. Add `?touch` to the address to try the phone version on a computer. `tools/prep_models.sh lite` remakes the smaller phone models.
 
 ## Credits
 

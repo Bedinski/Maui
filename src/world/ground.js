@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { U } from '../core/globals.js';
+import { U, quality } from '../core/globals.js';
 import { makeMat, bindDepth } from '../core/material.js';
 import { heightAt } from './height.js';
 // painted ground, rock and reef colours; shared by the island and the carved rocks
@@ -51,7 +51,7 @@ export class Ground {
  float sw=.16+.12*sin(uTime*.62+n0.r*14.)+n1.r*.12; float wet=smoothstep(sw+.55,sw,hgt)*step(-.6,hgt)*(1.-edge); col*=mix(1.,.62,wet); roughnessFactor=mix(roughnessFactor,.22,wet*.8); gN=normalize(mix(gN,bn,wet*.7));
  diffuseColor.rgb=col; }`,
     });
-    this.levels = [[32, 118], [16, 260], [8, 1e9]].map(([s, d]) => { const m = new THREE.InstancedMesh(chunkGeo(s), this.mat, 1024); m.frustumCulled = false; m.castShadow = s > 8; m.receiveShadow = true; bindDepth(m); m.count = 0; scene.add(m); return { m, d }; });
+    this.levels = (quality.lite ? [[32, 62], [16, 170], [8, 1e9]] : [[32, 118], [16, 260], [8, 1e9]]).map(([s, d]) => { const m = new THREE.InstancedMesh(chunkGeo(s), this.mat, 1024); m.frustumCulled = false; m.castShadow = s > 8; m.receiveShadow = true; bindDepth(m); m.count = 0; scene.add(m); return { m, d }; });
     this.chunks = []; for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) { const x = i * 32 - 512, z = j * 32 - 512; let a = 1e9, b = -1e9; for (let v = 0; v <= 32; v += 4) for (let u = 0; u <= 32; u += 4) { const h = heightAt(x + u, z + v); a = Math.min(a, h); b = Math.max(b, h); } this.chunks.push({ x, z, s: new THREE.Sphere(new THREE.Vector3(x + 16, (a + b) / 2, z + 16), Math.hypot(23, (b - a) / 2) + 2) }); }
     this.fr = new THREE.Frustum(); this.mx = new THREE.Matrix4();
   }

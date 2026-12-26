@@ -32,7 +32,9 @@ export const U = {
   uDepthTex: { value: null }, uNF2: { value: new THREE.Vector2(.12, 9000) },
   uRes: { value: new THREE.Vector2(1, 1) },
 };
-export const quality = { level: 2 };   // 0 low, 1 medium, 2 high
+const asked = new URLSearchParams(location.search).has('touch'), coarse = asked || matchMedia('(pointer: coarse)').matches;
+export const device = { touch: coarse, forced: asked, lite: coarse, android: /Android/i.test(navigator.userAgent), phoneApple: /iPhone|iPod/i.test(navigator.userAgent) }; // ?touch tries the phone version on a computer
+export const quality = { level: coarse ? 1 : 2, lite: coarse, near: coarse ? .55 : 1, far: coarse ? .66 : 1, half: coarse, lean: false };   // level: 0 low, 1 medium, 2 high. lite: lighter world for phones, lean: lighter still, switched while playing
 export function seeded(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 export const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
 export const lerp = (a, b, t) => a + (b - a) * t;

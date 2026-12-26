@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { U, seeded, smooth } from '../core/globals.js';
+import { U, seeded, smooth, quality } from '../core/globals.js';
 import { GLSL_ALL, GLSL_UNI, WAVES } from '../core/glsl.js';
 import { Pass, rt } from '../core/gpu.js';
 import { shoreAt, expoAt, reefAt } from './height.js';
@@ -40,8 +40,8 @@ export class Ocean {
     this.initCaustics(o); this.initSurface(scene);
   }
   initCaustics(o) { // real light-bending: a sheet of water bends a grid of rays, bright where they bunch up
-    this.C = rt(512, 512, { ...o, type: THREE.HalfFloatType, format: THREE.RGBAFormat }); U.uCaustic.value = this.C.texture;
-    const T = 11.3, w = spectrum(20, T, .8, 5.2, .062, 21, 3.2), n = 210, g = new THREE.PlaneGeometry(1.5, 1.5, n, n);
+    const cs = quality.lite ? 256 : 512; this.C = rt(cs, cs, { ...o, type: THREE.HalfFloatType, format: THREE.RGBAFormat }); U.uCaustic.value = this.C.texture;
+    const T = 11.3, w = spectrum(20, T, .8, 5.2, .062, 21, 3.2), n = quality.lite ? 128 : 210, g = new THREE.PlaneGeometry(1.5, 1.5, n, n);
     this.cMat = new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime }, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, side: THREE.DoubleSide,
       vertexShader: `uniform float uTime; varying vec2 a,b; void main(){ vec2 u=position.xy+.5; vec2 p=u*6.2831853,s=vec2(0.); float ph;
 ${w.map(v => `ph=dot(p,vec2(${v[0].toFixed(1)},${v[1].toFixed(1)}))-uTime*${(v[2] * .8).toFixed(4)}+${v[4].toFixed(3)}; s+=vec2(${(v[0] * Math.PI * 2 / T * v[3]).toExponential(4)},${(v[1] * Math.PI * 2 / T * v[3]).toExponential(4)})*cos(ph);`).join('\n')}
@@ -50,7 +50,7 @@ ${w.map(v => `ph=dot(p,vec2(${v[0].toFixed(1)},${v[1].toFixed(1)}))-uTime*${(v[2
     this.cScene = new THREE.Scene(); const m = new THREE.Mesh(g, this.cMat); m.frustumCulled = false; this.cScene.add(m); this.cCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   }
   initSurface(scene) {
-    const A = 400, R = 250, pos = new Float32Array((A * R + 1) * 3), idx = []; const rad = i => .35 * Math.pow(1.0415, i) + i * .055;
+    const lt = quality.lite, A = lt ? 220 : 400, R = lt ? 150 : 250, pos = new Float32Array((A * R + 1) * 3), idx = []; const rad = j => { const i = j * 250 / R; return .35 * Math.pow(1.0415, i) + i * .055; };
     for (let i = 0; i < R; i++) { const rr = i > R - 3 ? 9000 : rad(i); for (let a = 0; a < A; a++) { const t = (a + (i & 1) * .5) / A * Math.PI * 2, k = (1 + i * A + a) * 3; pos[k] = Math.cos(t) * rr; pos[k + 2] = Math.sin(t) * rr; } }
     for (let a = 0; a < A; a++) idx.push(0, 1 + (a + 1) % A, 1 + a);
     for (let i = 0; i < R - 1; i++) for (let a = 0; a < A; a++) { const p = 1 + i * A + a, q = 1 + i * A + (a + 1) % A, r = p + A, s = q + A; if (i & 1) idx.push(p, q, s, p, s, r); else idx.push(p, q, r, q, s, r); }

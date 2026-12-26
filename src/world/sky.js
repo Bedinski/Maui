@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { U, lerp, smooth, clamp, seeded } from '../core/globals.js';
+import { U, lerp, smooth, clamp, seeded, quality } from '../core/globals.js';
 import { GLSL_ALL } from '../core/glsl.js';
 import { Pass, rt } from '../core/gpu.js';
 // colours for each sun height: zenith, horizon, glow, sun light, sky fill, ground fill, fill strength, sun strength
@@ -21,11 +21,11 @@ export class Sky {
   constructor(renderer, scene) {
     this.r = renderer; this.scene = scene; this.hour = 9.4; this.W = 1536; this.H = 640;
     const o = { wrapS: THREE.RepeatWrapping }; this.front = rt(this.W, this.H, o); this.back = rt(this.W, this.H, o); this.shown = rt(this.W, this.H, o); U.uCloudPano.value = this.shown.texture;
-    this.heap(); this.cloud = new Pass(`precision highp sampler3D; uniform sampler3D tN; uniform vec3 uS; uniform vec4 uC[${NC}]; uniform vec4 uP[${NC * NP}]; uniform float uF[${NC}];
+    this.heap(); this.cloud = new Pass(`precision highp sampler3D; uniform sampler3D tN; uniform vec3 uS; uniform vec4 uC[${NC}]; uniform sampler2D uP; uniform float uF[${NC}];
 float smn(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
 float puff(vec3 q){ return texture(tN,q*.42).r*.62+texture(tN,q*1.15+.3).r*.27+texture(tN,q*3.1+.7).r*.11; }
 float sdf(vec3 p,int c,out float w){ // a heap of round billows on a flat base, broken up by smaller ones
- float R=uC[c].w,d=1e9; for(int k=0;k<${NP};k++){ vec4 u=uP[c*${NP}+k]; d=smn(d,length((p-u.xyz)*vec3(1.,1.08,1.))-u.w,R*.16); }
+ float R=uC[c].w,d=1e9; for(int k=0;k<${NP};k++){ vec4 u=texelFetch(uP,ivec2(k,c),0); d=smn(d,length((p-u.xyz)*vec3(1.,1.08,1.))-u.w,R*.16); }
  w=puff((p-uC[c].xyz)/R+float(c)*.37); d-=(w-.46)*R*.52; float base=uC[c].y-p.y+(w-.5)*R*.07; return -smn(-d,-base,R*.14); }
 vec3 nrm(vec3 p,int c,float e){ vec2 k=vec2(1.,-1.); float w; return normalize(k.xyy*sdf(p+k.xyy*e,c,w)+k.yyx*sdf(p+k.yyx*e,c,w)+k.yxy*sdf(p+k.yxy*e,c,w)+k.xxx*sdf(p+k.xxx*e,c,w)); }
 void main(){ float a=(vUv.x-.5)*6.2831853; float sy=vUv.y*vUv.y; float ch=sqrt(max(1.-sy*sy,0.)); vec3 d=vec3(cos(a)*ch,sy,sin(a)*ch); vec4 acc=vec4(0.); float T=1.;
@@ -42,15 +42,15 @@ void main(){ float a=(vUv.x-.5)*6.2831853; float sy=vUv.y*vUv.y; float ch=sqrt(m
     this.row = 0; this.k = 1;
     const dome = new THREE.Mesh(new THREE.SphereGeometry(8000, 48, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: U, vertexShader: 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); gl_Position=p.xyww*vec4(1.,1.,.999999,1.); }', fragmentShader: GLSL_ALL + 'varying vec3 vD; void main(){ vec3 d=normalize(vD); vec3 c=d.y>-.004?skyColor(normalize(vec3(d.x,max(d.y,0.),d.z)),1.):hazeColor(d); gl_FragColor=vec4(c,1.); }' }));
     dome.frustumCulled = false; dome.renderOrder = -10; scene.add(dome); this.dome = dome;
-    this.sun = new THREE.DirectionalLight(0xffffff, 3); const s = this.sun.shadow; this.sun.castShadow = true; s.mapSize.set(2048, 2048); const c = s.camera; c.left = -62; c.right = 62; c.top = 62; c.bottom = -62; c.near = 1; c.far = 420; s.bias = -0.0006; s.normalBias = 0.05; s.radius = 1.6; scene.add(this.sun, this.sun.target);
+    this.sun = new THREE.DirectionalLight(0xffffff, 3); const s = this.sun.shadow; this.sun.castShadow = true; s.mapSize.setScalar(quality.lite ? 1024 : 2048); const c = s.camera; c.left = -62; c.right = 62; c.top = 62; c.bottom = -62; c.near = 1; c.far = 420; s.bias = -0.0006; s.normalBias = 0.05; s.radius = 1.6; scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); scene.add(this.hemi); this.setTime(this.hour);
   }
   heap() { // where the clouds stand: towers far out, middling heaps, a few small ones overhead
     const r = seeded(4211), L = this.list = []; const add = (a, d, R, y) => { const el = r() * 3.14, st = 1.1 + r() * .7, ps = []; for (let k = 0; k < NP; k++) { const q = k < 2 ? r() * .25 : .25 + r() * .75, b = r() * 6.28, lx = Math.cos(b) * q * st, lz = Math.sin(b) * q * .8, rr = (.60 - q * .30) * (.75 + r() * .5); ps.push([lx * Math.cos(el) - lz * Math.sin(el), rr * .35 + (1 - q) * r() * .85 * (k % 2 ? 1 : .55), lx * Math.sin(el) + lz * Math.cos(el), rr]); } L.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, y, R, ps }); };
     for (let i = 0; i < 11; i++) add((i + r() * .7) / 11 * 6.283, 11500 + r() * 6500, 1500 + r() * r() * 1700, 760 + r() * 250); for (let i = 0; i < 8; i++) add((i + r()) / 8 * 6.283, 21000 + r() * 5000, 1300 + r() * 1100, 760); for (let i = 0; i < 7; i++) add((i + r()) / 7 * 6.283, 5200 + r() * 2800, 420 + r() * 480, 900 + r() * 350); for (let i = 0; i < 4; i++) add((i + r()) / 4 * 6.283, 2300 + r() * 1200, 170 + r() * 160, 950 + r() * 300);
-    this.C = L.map(() => new THREE.Vector4()); this.P = Array.from({ length: NC * NP }, () => new THREE.Vector4()); this.F = new Array(NC).fill(1); this.drift(0);
+    this.C = L.map(() => new THREE.Vector4()); this.P = new THREE.DataTexture(new Float32Array(NC * NP * 4), NP, NC, THREE.RGBAFormat, THREE.FloatType); /* a small picture, because phones allow few constants */ this.F = new Array(NC).fill(1); this.drift(0);
   }
-  drift(t) { const W = 27000, a = this.list.map(c => { const x = ((c.x + t * 7 + W) % (2 * W) + 2 * W) % (2 * W) - W; return { c, x, d: Math.hypot(x, c.z) }; }).sort((p, q) => p.d - q.d); a.forEach(({ c, x }, i) => { this.C[i].set(x, c.y, c.z, c.R); this.F[i] = clamp((W - Math.abs(x)) / 2500); c.ps.forEach((p, k) => this.P[i * NP + k].set(x + p[0] * c.R, c.y + p[1] * c.R, c.z + p[2] * c.R, p[3] * c.R)); }); }
+  drift(t) { const W = 27000, a = this.list.map(c => { const x = ((c.x + t * 7 + W) % (2 * W) + 2 * W) % (2 * W) - W; return { c, x, d: Math.hypot(x, c.z) }; }).sort((p, q) => p.d - q.d); a.forEach(({ c, x }, i) => { this.C[i].set(x, c.y, c.z, c.R); this.F[i] = clamp((W - Math.abs(x)) / 2500); c.ps.forEach((p, k) => this.P.image.data.set([x + p[0] * c.R, c.y + p[1] * c.R, c.z + p[2] * c.R, p[3] * c.R], (i * NP + k) * 4)); }); this.P.needsUpdate = true; }
   setTime(h) {
     this.hour = (h + 24) % 24; const a = (this.hour - 6) / 12 * Math.PI, el = Math.sin(a) * 0.96, az = Math.cos(a);
     const T = U.uTrueSun.value.set(az * 0.82, el, 0.52 * Math.abs(Math.sin(a)) + 0.26).normalize(); const y = T.y;

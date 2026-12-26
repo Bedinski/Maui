@@ -5,7 +5,7 @@ import { Pass, rt } from './gpu.js';
 // solid things -> water and see-through things -> light shafts -> under-water look -> bloom -> paint filter
 export class Pipeline {
   constructor(renderer, scene, camera) {
-    this.r = renderer; this.scene = scene; this.cam = camera; this.scale = 1; this.fx = { hurt: 0, wet: 0, focus: 0, fade: 1, breath: 0, flash: 0 };
+    this.r = renderer; const N1 = quality.lite ? 13 : 22, N2 = quality.lite ? 7 : 12; this.scene = scene; this.cam = camera; this.scale = 1; this.fx = { hurt: 0, wet: 0, focus: 0, fade: 1, breath: 0, flash: 0 };
     const cu = { uInvP: { value: new THREE.Matrix4() }, uCamW: { value: new THREE.Matrix4() }, uNF: { value: new THREE.Vector2(camera.near, camera.far) }, tDepth: { value: null } }; this.cu = cu;
     const RAY = `uniform mat4 uInvP; uniform mat4 uCamW; uniform vec2 uNF; uniform sampler2D tDepth; float lin(float z){ return uNF.x*uNF.y/(uNF.y-z*(uNF.y-uNF.x)); }
 vec3 ray(vec2 uv,out float cosT){ vec4 v=uInvP*vec4(uv*2.-1.,1.,1.); vec3 d=normalize(v.xyz/v.w); cosT=-d.z; return normalize((uCamW*vec4(d,0.)).xyz); }\n`;
@@ -13,9 +13,9 @@ vec3 ray(vec2 uv,out float cosT){ vec4 v=uInvP*vec4(uv*2.-1.,1.,1.); vec3 d=norm
     this.shaft = new Pass(GLSL_ALL + RAY + `precision highp sampler2DShadow; uniform sampler2DShadow tShadow; uniform mat4 uSM; uniform float uFrame; uniform float uCave;
 float lit(vec3 p){ vec4 c=uSM*vec4(p,1.); c.xyz/=c.w; if(any(lessThan(c.xyz,vec3(0.)))||any(greaterThan(c.xyz,vec3(1.)))) return 1.; return texture(tShadow,vec3(c.xy,c.z-.0008)); }
 void main(){ float ct; vec3 rd=ray(vUv,ct); float z=lin(texture2D(tDepth,vUv).x); float dist=z/ct; float j=fract(ign(gl_FragCoord.xy)+uFrame*.618);
- if(uUnder>.5){ float mx=min(dist,46.); float st=mx/22.; float s=0.,w=1.; float t=st*j; for(int i=0;i<22;i++){ vec3 p=uCamPos+rd*t; if(p.y<.3){ float dep=max(-p.y,0.); float ca=causticAt(p,1.7); ca=smoothstep(.25,1.45,ca); s+=lit(p)*(ca*1.5+.10+uCave*.55)*exp(-dep*.050)*exp(-t*.046)*st; } t+=st; }
+ if(uUnder>.5){ float mx=min(dist,46.); float st=mx/${N1}.; float s=0.,w=1.; float t=st*j; for(int i=0;i<${N1};i++){ vec3 p=uCamPos+rd*t; if(p.y<.3){ float dep=max(-p.y,0.); float ca=causticAt(p,1.7); ca=smoothstep(.25,1.45,ca); s+=lit(p)*(ca*1.5+.10+uCave*.55)*exp(-dep*.050)*exp(-t*.046)*st; } t+=st; }
   float mu=sat(dot(rd,uSunDir)); float ph=.30+1.9*pow(mu,5.)+.5*mu; ph=mix(ph,ph*.8+7.5,uCave); gl_FragColor=vec4(s*ph*.055,0.,0.,z); }
- else { float mx=min(dist,60.); float st=mx/12.; float s=0.,t=st*j; for(int i=0;i<12;i++){ vec3 p=uCamPos+rd*t; s+=lit(p)*st; t+=st; } float mu=sat(dot(rd,uSunDir)); gl_FragColor=vec4(s/60.*(.12+.88*pow(mu,6.)),0.,0.,z); } }`, { ...U, ...cu, tShadow: { value: null }, uSM: { value: new THREE.Matrix4() }, uFrame: { value: 0 }, uCave: { value: 0 } });
+ else { float mx=min(dist,60.); float st=mx/${N2}.; float s=0.,t=st*j; for(int i=0;i<${N2};i++){ vec3 p=uCamPos+rd*t; s+=lit(p)*st; t+=st; } float mu=sat(dot(rd,uSunDir)); gl_FragColor=vec4(s/60.*(.12+.88*pow(mu,6.)),0.,0.,z); } }`, { ...U, ...cu, tShadow: { value: null }, uSM: { value: new THREE.Matrix4() }, uFrame: { value: 0 }, uCave: { value: 0 } });
     this.blur = new Pass(`uniform sampler2D t; uniform vec2 d; void main(){ vec4 c=texture2D(t,vUv); float s=c.r,w=1.; for(int i=1;i<=4;i++){ for(int k=-1;k<=1;k+=2){ vec4 q=texture2D(t,vUv+d*float(i*k)); float g=exp(-float(i*i)*.09)*exp(-abs(q.a-c.a)/(c.a*.08+.05)); s+=q.r*g; w+=g; } } gl_FragColor=vec4(s/w,0.,0.,c.a); }`, { t: { value: null }, d: { value: new THREE.Vector2() } });
     this.comp = new Pass(GLSL_ALL + RAY + `uniform sampler2D tC; uniform sampler2D tS; uniform float uNearSurf;
 void main(){ float ct; vec3 rd=ray(vUv,ct); float zd=texture2D(tDepth,vUv).x; float dist=lin(zd)/ct; vec3 pn=uCamPos+rd*(uNF.x/ct); float un=uUnder; float edge=9.; vec2 uv=vUv;
@@ -54,14 +54,14 @@ void main(){ vec4 c0=texture2D(tD,vUv); vec3 o=texture2D(t,vUv).rgb; vec3 res=o;
   resize(w, h, dpr) {
     const W = this.W = Math.max(2, Math.floor(w * dpr * this.scale)), H = this.H = Math.max(2, Math.floor(h * dpr * this.scale)); for (const k of ['a', 'b', 'c', 'l', 's0', 's1']) this[k]?.dispose(); this.m?.forEach(t => t.dispose());
     const depth = () => { const d = new THREE.DepthTexture(W, H, THREE.FloatType); d.minFilter = d.magFilter = THREE.NearestFilter; return d; };
-    this.a = rt(W, H, { depthBuffer: true, samples: quality.level > 0 ? 4 : 0, depthTexture: depth() }); this.b = rt(W, H, { depthBuffer: true, depthTexture: depth() }); this.c = rt(W, H); this.l = rt(W, H, { type: THREE.UnsignedByteType });
-    const hw = W >> 1, hh = H >> 1; this.s0 = rt(hw, hh); this.s1 = rt(hw, hh); this.m = []; for (let i = 0, x = hw, y = hh; i < 6; i++, x = Math.max(x >> 1, 2), y = Math.max(y >> 1, 2)) this.m.push(rt(x, y)); U.uRes.value.set(W, H);
+    this.a = rt(W, H, { depthBuffer: true, samples: quality.level > 0 && !quality.lite ? 4 : 0, depthTexture: depth() }); this.b = rt(W, H, { depthBuffer: true, depthTexture: depth() }); this.c = rt(W, H); this.l = rt(W, H, { type: THREE.UnsignedByteType });
+    const hw = W >> 1, hh = H >> 1; const q = quality.lite && quality.level < 1 ? 2 : 1; this.s0 = rt(W >> q, H >> q); this.s1 = rt(W >> q, H >> q); this.m = []; for (let i = 0, x = hw, y = hh; i < 6; i++, x = Math.max(x >> 1, 2), y = Math.max(y >> 1, 2)) this.m.push(rt(x, y)); U.uRes.value.set(W, H);
     this.paint.mat.defines = quality.level > 0 ? { PAINT: 1, R: quality.level > 1 ? 3 : 2 } : {}; this.paint.mat.needsUpdate = true;
   }
   render(ocean, sun, surfY) {
     const r = this.r, cam = this.cam, sc = this.scene; const cu = this.cu; cu.uInvP.value.copy(cam.projectionMatrixInverse); cu.uCamW.value.copy(cam.matrixWorld); this.frame++;
     const y = cam.position.y - surfY; U.uUnder.value = y < 0 ? 1 : 0;
-    cam.layers.set(0); r.setRenderTarget(this.a); r.clear(); r.render(sc, cam);
+    if (quality.lite) r.shadowMap.autoUpdate = this.frame % (quality.lean ? 3 : 2) === 1; cam.layers.set(0); r.setRenderTarget(this.a); r.clear(); r.render(sc, cam);
     cu.tDepth.value = this.a.depthTexture; this.copy.u.tC.value = this.a.texture; this.copy.render(r, this.b);
     const o = ocean.mat.uniforms; o.tScene.value = this.a.texture; o.tDepth.value = this.a.depthTexture; o.uProj.value.copy(cam.projectionMatrix); o.uView.value.copy(cam.matrixWorldInverse); o.uNF.value.set(cam.near, cam.far);
     const sh = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; cam.layers.set(1); r.autoClear = false; r.setRenderTarget(this.b); r.render(sc, cam); r.autoClear = true; r.shadowMap.autoUpdate = sh; cam.layers.set(0);
