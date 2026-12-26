@@ -42,7 +42,7 @@ void main(){ float a=(vUv.x-.5)*6.2831853; float sy=vUv.y*vUv.y; float ch=sqrt(m
     this.row = 0; this.k = 1;
     const dome = new THREE.Mesh(new THREE.SphereGeometry(8000, 48, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: U, vertexShader: 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); gl_Position=p.xyww*vec4(1.,1.,.999999,1.); }', fragmentShader: GLSL_ALL + 'varying vec3 vD; void main(){ vec3 d=normalize(vD); vec3 c=d.y>-.004?skyColor(normalize(vec3(d.x,max(d.y,0.),d.z)),1.):hazeColor(d); gl_FragColor=vec4(c,1.); }' }));
     dome.frustumCulled = false; dome.renderOrder = 9; scene.add(dome); this.dome = dome;
-    this.sun = new THREE.DirectionalLight(0xffffff, 3); const s = this.sun.shadow; this.sun.castShadow = true; s.mapSize.setScalar(quality.lite ? 1024 : 2048); const c = s.camera; c.left = -62; c.right = 62; c.top = 62; c.bottom = -62; c.near = 1; c.far = 420; s.bias = -0.0006; s.normalBias = 0.05; s.radius = 1.6; scene.add(this.sun, this.sun.target);
+    this.sun = new THREE.DirectionalLight(0xffffff, 3); const s = this.sun.shadow; this.sun.castShadow = true; s.mapSize.setScalar(this.fine()); const c = s.camera; c.left = -62; c.right = 62; c.top = 62; c.bottom = -62; c.near = 1; c.far = 420; s.bias = -0.0006; s.normalBias = 0.05; s.radius = 1.6; scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); scene.add(this.hemi); this.setTime(this.hour);
   }
   heap() { // where the clouds stand: towers far out, middling heaps, a few small ones overhead
@@ -61,12 +61,16 @@ void main(){ float a=(vUv.x-.5)*6.2831853; float sy=vUv.y*vUv.y; float ch=sqrt(m
     this.hemi.color.setRGB(lerp(A[5][0], B[5][0], t), lerp(A[5][1], B[5][1], t), lerp(A[5][2], B[5][2], t)); this.hemi.groundColor.setRGB(lerp(A[6][0], B[6][0], t), lerp(A[6][1], B[6][1], t), lerp(A[6][2], B[6][2], t)); this.hemi.intensity = lerp(A[7], B[7], t) * 1.25;
     U.uCloudLit.value.setRGB(sc[0], sc[1], sc[2]).multiplyScalar(lerp(1.0, .10, n) * clamp(si / 3.2, .2, 1) * 1.12); U.uCloudShade.value.copy(U.uZenith.value).multiplyScalar(.55).add(new THREE.Color(U.uHorizon.value.r * .42, U.uHorizon.value.g * .40, U.uHorizon.value.b * .42)); this.day = 1 - n;
   }
+  fine() { return quality.lite ? 1024 : quality.level > 1 ? 3072 : 2048; }
   bakeAll() { this.cloud.u.uS.value.copy(U.uSunDir.value); this.drift(U.uTime.value); this.cloud.render(this.r, this.front); this.fade.u.a.value = this.fade.u.b.value = this.front.texture; this.fade.render(this.r, this.shown); this.r.setRenderTarget(null); this.k = 1; this.row = 0; }
-  update(dt, focus) { // repaint the clouds a strip at a time, then dissolve to the new picture
-    const r = this.r, rows = 5; if (this.k >= 1) { if (this.row === 0) { this.cloud.u.uS.value.copy(U.uSunDir.value); this.drift(U.uTime.value); }
+  update(dt, focus, ahead) { // repaint the clouds a strip at a time, then dissolve to the new picture
+    const r = this.r, rows = clamp(Math.round(dt * 300), 1, 5); if (this.k >= 1) { if (this.row === 0) { this.cloud.u.uS.value.copy(U.uSunDir.value); this.drift(U.uTime.value); }
       this.back.scissorTest = true; this.back.scissor.set(0, this.row, this.W, rows); this.cloud.render(r, this.back); this.row += rows; if (this.row >= this.H) { this.row = 0; this.k = 0; this.back.scissorTest = false; } }
     else { this.k = Math.min(1, this.k + dt * .5); this.fade.u.a.value = this.front.texture; this.fade.u.b.value = this.back.texture; this.fade.u.k.value = this.k; this.fade.render(r, this.shown); if (this.k >= 1) [this.front, this.back] = [this.back, this.front]; }
     r.setRenderTarget(null);
-    const s = this.sun, d = U.uSunDir.value, tx = 124 / 2048 * 4; s.target.position.set(Math.round(focus.x / tx) * tx, Math.round(focus.y / tx) * tx, Math.round(focus.z / tx) * tx); s.position.copy(s.target.position).addScaledVector(d, 200); s.target.updateMatrixWorld(); s.updateMatrixWorld();
+    const s = this.sun, d = U.uSunDir.value, n = this.fine(), tx = 124 / n; if (s.shadow.mapSize.x !== n) { s.shadow.mapSize.setScalar(n); s.shadow.map?.dispose(); s.shadow.map = null; }
+    // the lit square moves in whole shadow dots, measured across the light from where it last stood, so edges don't crawl
+    const o = s.target.position, X = this.sx ||= new THREE.Vector3(), Y = this.sy ||= new THREE.Vector3(), D = this.sd ||= new THREE.Vector3(); X.set(0, 1, 0).cross(d).normalize(); Y.crossVectors(d, X); D.copy(focus).sub(o); if (ahead) { const l = Math.hypot(ahead.x, ahead.z) || 1; D.x += ahead.x / l * 26; D.z += ahead.z / l * 26; }
+    const a = Math.round(D.dot(X) / tx) * tx, b = Math.round(D.dot(Y) / tx) * tx, c = D.dot(d); o.addScaledVector(X, a).addScaledVector(Y, b).addScaledVector(d, c); s.position.copy(s.target.position).addScaledVector(d, 200); s.target.updateMatrixWorld(); s.updateMatrixWorld();
   }
 }

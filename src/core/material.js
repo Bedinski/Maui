@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { U } from './globals.js';
+import { U, quality } from './globals.js';
 import { GLSL_ALL } from './glsl.js';
 // All solid things use one lighting recipe: a soft two-step cel ramp, cool painted shade, brush-stroke
 // variation in the colour, and proper under-water light (caustics, colour loss with depth).
@@ -18,6 +18,18 @@ const LIGHTS = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
 #undef RE_IndirectDiffuse
 #define RE_IndirectDiffuse( irr, p, n, v, c, m, rl ) rl.indirectDiffuse += ( irr ) * BRDF_Lambert( m.diffuseContribution ) * 0.955
 `;
+// shadow edges: a fixed soft filter. The stock one turns its samples at random per pixel, which shows as a fine grid
+{ const C = THREE.ShaderChunk, s = C.shadowmap_pars_fragment, a = s.indexOf('vec2 radius = shadowRadius * texelSize;'), b = s.indexOf(') * 0.2;', a); if (a > 0 && b > a) C.shadowmap_pars_fragment = s.slice(0, a) + `vec2 su = shadowCoord.xy * shadowMapSize, sb = floor( su + 0.5 ), st = su + 0.5 - sb; sb = ( sb - 0.5 ) * texelSize; float sz = shadowCoord.z;
+#define SH(x,y) texture( shadowMap, vec3( sb + vec2( x, y ) * texelSize, sz ) )
+
+#if defined( FOLIAGE ) || ${quality.lite ? 1 : 0}
+${`vec2 w0 = 3.0 - 2.0 * st, w1 = 1.0 + 2.0 * st, o0 = ( 2.0 - st ) / w0 - 1.0, o1 = st / w1 + 1.0;
+shadow = ( w0.x * w0.y * SH( o0.x, o0.y ) + w1.x * w0.y * SH( o1.x, o0.y ) + w0.x * w1.y * SH( o0.x, o1.y ) + w1.x * w1.y * SH( o1.x, o1.y ) ) / 16.0;`}
+#else
+${`vec2 w0 = 4.0 - 3.0 * st, w2 = 1.0 + 3.0 * st, o0 = ( 3.0 - 2.0 * st ) / w0 - 2.0, o1 = ( 3.0 + st ) / 7.0, o2 = st / w2 + 2.0;
+shadow = ( w0.y * ( w0.x * SH( o0.x, o0.y ) + 7.0 * SH( o1.x, o0.y ) + w2.x * SH( o2.x, o0.y ) ) + 7.0 * ( w0.x * SH( o0.x, o1.y ) + 7.0 * SH( o1.x, o1.y ) + w2.x * SH( o2.x, o1.y ) ) + w2.y * ( w0.x * SH( o0.x, o2.y ) + 7.0 * SH( o1.x, o2.y ) + w2.x * SH( o2.x, o2.y ) ) ) / 144.0;`}
+#endif
+vec2 se = min( shadowCoord.xy, 1.0 - shadowCoord.xy ); shadow = mix( 1.0, shadow, smoothstep( 0.0, 0.07, min( se.x, se.y ) ) );` + s.slice(b + 8); else console.warn('shadow filter not replaced'); }
 const FRAG_LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= gSun;')
   .replace(/(getPointLightInfo\([^;]*;[\s\S]*?)(RE_Direct\([^;]*;)/, '$1if( directLight.color.r + directLight.color.g + directLight.color.b > 0.002 ) { $2 }'); // lamps that are off or far away cost nothing
 const WIND = {
@@ -30,7 +42,7 @@ const WIND = {
 };
 let id = 0;
 export function makeMat(opts = {}) {
-  const { wind = 'none', foliage = false, seaflex = 0.05, vertPars = '', vert = '', local = '', fragPars = '', albedo = '', normal = '', post = '', uniforms = {}, paint = 0.16, rim = 0.16, key = '', depthMat = null, attrWind = wind === 'palm' || wind === 'leaf', ...mp } = opts;
+  const { wind = 'none', foliage = false, seaflex = 0.05, vertPars = '', vert = '', local = '', fragPars = '', albedo = '', normal = '', post = '', uniforms = {}, paint = 0.16, rim = 0.16, key = '', lod = !/grass|weed|ground|rock/.test(key), depthMat = null, attrWind = wind === 'palm' || wind === 'leaf', ...mp } = opts;
   const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...mp });
   const patchVertex = (sh) => {
     Object.assign(sh.uniforms, U, uniforms);
@@ -38,7 +50,7 @@ export function makeMat(opts = {}) {
 #ifndef LIBV
 #define LIBV
 uniform float uTime; uniform vec3 uCamPos; uniform vec4 uWind; uniform vec3 uPlayer; uniform sampler2D uHeightTex; uniform sampler2D uSplatTex; uniform sampler2D uNoise; uniform sampler2D uSurfTex;
-varying vec3 vWP; varying float vInst;
+varying vec3 vWP; varying float vInst; varying float vLod;
 #ifdef USE_INSTANCING
 #define IM instanceMatrix
 #else
@@ -52,10 +64,12 @@ ${vertPars}`)
       .replace('#include <project_vertex>', `
 vec4 wp4 = vec4( transformed, 1.0 );
 #ifdef USE_INSTANCING
-wp4 = instanceMatrix * wp4;
+wp4 = instanceMatrix * wp4; wp4.w = 1.; vLod = 0.;
+{ // the unused bottom row carries two distances: where the near and far versions trade places (minus on the far one), and where the thing ends
+  float sw=instanceMatrix[0][3],en=instanceMatrix[1][3]; if(sw!=0.||en>0.){ vec3 io=instanceMatrix[3].xyz; float ld=length(io-uCamPos); if(en>0.) wp4.xyz=mix(io,wp4.xyz,smoothstep(en,en*.8,ld)); if(sw!=0.){ float f=smoothstep(abs(sw)*${quality.lite ? '.95' : '.88'},abs(sw)*${quality.lite ? '1.05' : '1.12'},ld); vLod=sw>0.?f:f-1.; } } }
 vInst = fract( dot( instanceMatrix[3].xyz, vec3( 0.137, 0.0, 0.219 ) ) );
 #else
-vInst = 0.5;
+vInst = 0.5; vLod = 0.;
 #endif
 wp4 = modelMatrix * wp4;
 ${vert}
@@ -70,12 +84,13 @@ vec4 worldPosition = wp4;
   m.onBeforeCompile = (sh) => {
     patchVertex(sh);
     sh.fragmentShader = (foliage ? '#define FOLIAGE\n' : '') + sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${GLSL_ALL}\nvarying vec3 vWP; varying float vInst; vec3 gSun=vec3(1.); vec3 gAmb=vec3(1.); float gUnder=0.; vec3 gEmit=vec3(0.); vec3 gN=vec3(0.,1.,0.);\n${fragPars}`)
+      .replace('#include <common>', `#include <common>\n${GLSL_ALL}\nvarying vec3 vWP; varying float vInst; varying float vLod; vec3 gSun=vec3(1.); vec3 gAmb=vec3(1.); float gUnder=0.; vec3 gEmit=vec3(0.); vec3 gN=vec3(0.,1.,0.);\n${fragPars}`)
       .replace('#include <lights_physical_pars_fragment>', LIGHTS)
       .replace('#include <color_fragment>', `#include <color_fragment>
+${lod ? `if(vLod!=0.){ float lg=ign(gl_FragCoord.xy); if(vLod>0.?lg<vLod:lg>=1.+vLod) discard; }` : ''}
 ${paint ? `{ vec2 bp=abs(vWP.xz)+vWP.y*vec2(.73,.41); float br=texture2D(uNoise,bp*.31).g-.5, bl=texture2D(uNoise,bp*.047).r-.5; diffuseColor.rgb*=1.+(br*.9+bl*1.1)*${paint.toFixed(3)}; }` : ''}
 ${(foliage || wind !== 'none') && !/grass|weed/.test(key) ? `{ vec3 cv=vWP-uCamPos; float cd=length(cv); if(cd<7.){ // leaves and trunks melt away close to the lens, and wherever they would hide the player
-  float see=smoothstep(.45,1.3,cd); vec3 cp=uPlayer+vec3(0.,1.05,0.)-uCamPos; float pl=dot(cp,cp),pk=dot(cv,cp)/max(pl,.01); if(pl<56.&&pk>0.&&pk<.9) see=min(see,max(smoothstep(.40,.85,length((cv-cp*pk)*vec3(1.,.72,1.))),smoothstep(.72,.9,pk)));
+  float see=smoothstep(.45,1.3,cd); vec3 cp=uPlayer+vec3(0.,1.05,0.)-uCamPos; float pl=dot(cp,cp),pk=dot(cv,cp)/max(pl,.01); if(pl<56.&&pk>0.&&pk<.9&&vWP.y>uPlayer.y+.55) see=min(see,max(smoothstep(.40,.85,length((cv-cp*pk)*vec3(1.,.72,1.))),smoothstep(.72,.9,pk)));
   if(see<1.&&ign(gl_FragCoord.xy)>see) discard; } }` : ''}
 diffuseColor.rgb=clamp(diffuseColor.rgb,vec3(.004),vec3(1.));
 gUnder=smoothstep(.12,-.18,vWP.y);`)
@@ -102,10 +117,10 @@ if(uUnder<.5&&gUnder<.99) gl_FragColor.rgb=mix(airFog(gl_FragColor.rgb,vWP),gl_F
   };
   const k = 'm' + (key || id++) + wind + foliage + seaflex + paint + rim;
   m.customProgramCacheKey = () => k;
-  if (wind !== 'none' || vert || local) {
+  m.userData.mkDepth = (k = vertPars ? 'own' + key : '#lod') => {
     const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking, side: m.side, alphaTest: m.alphaTest, map: m.alphaTest ? m.map : null });
-    d.onBeforeCompile = patchVertex; d.customProgramCacheKey = () => k + 'd'; m.userData.depth = d;
-  }
+    d.onBeforeCompile = patchVertex; d.customProgramCacheKey = () => k + 'd'; return d;
+  }; if (wind !== 'none' || vert || local) m.userData.depth = m.userData.mkDepth(k);
   return m;
 }
 // turns a loaded GLB material into ours, keeping its pictures

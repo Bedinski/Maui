@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { quality } from './globals.js';
 const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
 const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 export class Pass {
@@ -32,5 +33,9 @@ export function bakeTextures(r) {
     float e1=1.-smoothstep(.0,.30,a.y-a.x), e2=1.-smoothstep(.0,.34,b.y-b.x), e3=1.-smoothstep(0.,.4,c.y-c.x);
     float n=pfbm(p*8.,8.,5)+.5; float l=max(e1*.95,e2*.72)*.75+e3*.28; l*=.55+.75*n;
     float bub=1.-smoothstep(.12,.34,c.x); gl_FragColor=vec4(clamp(l,0.,1.),clamp(n,0.,1.),bub*step(.5,c.z),clamp(pfbm(p*24.,24.,4)+.5,0.,1.)); }`);
-  return { noise, lace };
+  // how steeply the noise picture climbs, worked out from the formula itself. Shaders bend light with this instead of comparing neighbouring screen pixels, which left square blocks on rock and grass
+  const gs = quality.lite ? 512 : 1024, grad = rt(gs, gs, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 2 });
+  new Pass(PER + `vec2 F(vec2 p){ vec2 w=vec2(pfbm(p*5.,5.,3),pfbm(p*5.+31.,5.,3)); return clamp(vec2(pfbm(p*4.,4.,7)*.95+.5,pw(p*16.+w*.8,16.).x),0.,1.); }
+    void main(){ const float e=1./1024.; vec2 x=F(vUv+vec2(e,0.))-F(vUv-vec2(e,0.)),y=F(vUv+vec2(0.,e))-F(vUv-vec2(0.,e)); gl_FragColor=vec4(x.x,y.x,x.y,y.y)*512.; }`).render(r, grad); r.setRenderTarget(null);
+  return { noise, lace, grad: grad.texture };
 }

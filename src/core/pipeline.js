@@ -39,16 +39,16 @@ void main(){ vec2 uv=vUv; vec2 q=uv-.5; float vg=dot(q,q);
  c*=1.-vg*mix(.42,.62,uUnder); c=mix(c,vec3(.55,.03,.02)*l,uFx.x*smoothstep(.08,.5,vg)); c*=uFx.w; c=mix(c,vec3(1.),uFx.y);
  c=pow(max(c,0.),vec3(1./2.2)); gl_FragColor=vec4(c,src.a); }`, { ...U, tC: { value: null }, tB: { value: null }, uBloom: { value: .5 }, uFx: { value: new THREE.Vector4(0, 0, 0, 1) }, uExp: { value: .66 }, uWet: { value: 0 } });
     // paint filter: smooths small noise into brush-like patches but keeps edges, then lays in soft ink where shapes meet
-    this.paint = new Pass(`uniform sampler2D t; uniform vec2 px; uniform float uAmt; uniform float uInk; uniform float uTime; uniform sampler2D tD;
+    this.paint = new Pass(`uniform sampler2D t; uniform vec2 px; uniform float uAmt; uniform float uInk; uniform float uTime; uniform sampler2D tD; uniform float uWide;
 float h2(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 void main(){ vec4 c0=texture2D(tD,vUv); vec3 o=texture2D(t,vUv).rgb; vec3 res=o;
 #ifdef PAINT
  vec3 m[4]; vec3 s[4]; for(int i=0;i<4;i++){ m[i]=vec3(0.); s[i]=vec3(0.); } float gw=0.;
- for(int y=-R;y<=R;y++) for(int x=-R;x<=R;x++){ float g=exp(-float(x*x+y*y)*.17); vec3 c=texture2D(t,vUv+vec2(x,y)*px).rgb; vec3 c2=c*c*g; c*=g; gw+=g*step(0.,float(x))*step(0.,float(y)); if(x<=0&&y<=0){m[0]+=c;s[0]+=c2;} if(x>=0&&y<=0){m[1]+=c;s[1]+=c2;} if(x<=0&&y>=0){m[2]+=c;s[2]+=c2;} if(x>=0&&y>=0){m[3]+=c;s[3]+=c2;} }
+ for(int y=-R;y<=R;y++) for(int x=-R;x<=R;x++){ float g=exp(-float(x*x+y*y)*.17*uWide*uWide); vec3 c=texture2D(t,vUv+vec2(x,y)*px*uWide).rgb; vec3 c2=c*c*g; c*=g; gw+=g*step(0.,float(x))*step(0.,float(y)); if(x<=0&&y<=0){m[0]+=c;s[0]+=c2;} if(x>=0&&y<=0){m[1]+=c;s[1]+=c2;} if(x<=0&&y>=0){m[2]+=c;s[2]+=c2;} if(x>=0&&y>=0){m[3]+=c;s[3]+=c2;} }
  float n=gw; vec3 acc=vec3(0.); float tw=0.; for(int i=0;i<4;i++){ vec3 a=m[i]/n; vec3 v=abs(s[i]/n-a*a); float w=1./(1.+pow((v.r+v.g+v.b)*420.,2.)); w+=1e-4; acc+=a*w; tw+=w; } res=mix(o,acc/tw,uAmt); 
 #endif
- float z=c0.a; if(z>0.){ float zl=abs(texture2D(tD,vUv+vec2(px.x,0.)).a)+abs(texture2D(tD,vUv-vec2(px.x,0.)).a)+abs(texture2D(tD,vUv+vec2(0.,px.y)).a)+abs(texture2D(tD,vUv-vec2(0.,px.y)).a)-4.*z; float k=smoothstep(.045,.16,zl/z)*uInk*smoothstep(70.,14.,z);
- res=mix(res,res*res*vec3(.42,.40,.52),k); } res+=(h2(vUv+fract(uTime))-.5)*.012; gl_FragColor=vec4(res,1.); }`, { t: { value: null }, tD: { value: null }, px: { value: new THREE.Vector2() }, uAmt: { value: .72 }, uInk: { value: .55 }, uTime: U.uTime }, { defines: { PAINT: 1, R: 3 } });
+ float z=c0.a; if(z>0.){ vec4 q=abs(vec4(texture2D(tD,vUv+vec2(px.x,0.)).a,texture2D(tD,vUv-vec2(px.x,0.)).a,texture2D(tD,vUv+vec2(0.,px.y)).a,texture2D(tD,vUv-vec2(0.,px.y)).a))/z-1.; vec2 hi=max(q.xz,q.yw),lo=min(q.xz,q.yw); vec2 e=hi*(1.-smoothstep(.02,.07,lo)); float k=smoothstep(.045,.16,max(e.x,e.y))*(1.-smoothstep(.02,.07,max(lo.x,lo.y)))*uInk*smoothstep(70.,14.,z);
+ res=mix(res,res*res*vec3(.42,.40,.52),k); } res+=(h2(vUv+fract(uTime))-.5)*.012; gl_FragColor=vec4(res,1.); }`, { t: { value: null }, tD: { value: null }, px: { value: new THREE.Vector2() }, uAmt: { value: .72 }, uInk: { value: .55 }, uWide: { value: 1 }, uTime: U.uTime }, { defines: { PAINT: 1, R: 2 } });
     this.frame = 0;
   }
   resize(w, h, dpr) {
@@ -56,12 +56,12 @@ void main(){ vec4 c0=texture2D(tD,vUv); vec3 o=texture2D(t,vUv).rgb; vec3 res=o;
     const depth = () => { const d = new THREE.DepthTexture(W, H, THREE.FloatType); d.minFilter = d.magFilter = THREE.NearestFilter; return d; };
     this.a = rt(W, H, { depthBuffer: true, samples: quality.lite ? 0 : Math.min([0, 2, 4][quality.level], W * H > 4.4e6 ? 2 : 4), depthTexture: depth() }); this.b = rt(W, H, { depthBuffer: true, depthTexture: depth() }); this.c = rt(W, H); this.l = rt(W, H, { type: THREE.UnsignedByteType });
     const hw = W >> 1, hh = H >> 1; const q = quality.lite && quality.level < 1 ? 2 : 1; this.s0 = rt(W >> q, H >> q); this.s1 = rt(W >> q, H >> q); this.m = []; for (let i = 0, x = hw, y = hh; i < (quality.lite ? 4 : 6); i++, x = Math.max(x >> 1, 2), y = Math.max(y >> 1, 2)) this.m.push(rt(x, y)); U.uRes.value.set(W, H);
-    if (this.pl !== quality.level) { this.pl = quality.level; this.paint.mat.defines = quality.level > 0 ? { PAINT: 1, R: quality.level > 1 ? 3 : 2 } : {}; this.paint.mat.needsUpdate = true; }
+    if (this.pl !== quality.level) { this.pl = quality.level; this.paint.mat.defines = quality.level > 0 ? { PAINT: 1, R: 2 } : {}; this.paint.mat.needsUpdate = true; }
   }
   render(ocean, sun, surfY) {
     const r = this.r, cam = this.cam, sc = this.scene; const cu = this.cu; cu.uInvP.value.copy(cam.projectionMatrixInverse); cu.uCamW.value.copy(cam.matrixWorld); this.frame++;
     const y = cam.position.y - surfY; U.uUnder.value = y < 0 ? 1 : 0;
-    r.shadowMap.autoUpdate = quality.level > 1 || this.frame % (quality.lean ? 3 : 2) === 1; r.setRenderTarget(this.a); r.clear(); r.render(sc, cam);
+    r.shadowMap.autoUpdate = quality.level > 1 || (!quality.lite && !quality.lean) || this.frame % 2 === 1; r.setRenderTarget(this.a); r.clear(); r.render(sc, cam);
     cu.tDepth.value = this.a.depthTexture; this.copy.u.tC.value = this.a.texture; this.copy.render(r, this.b);
     const o = ocean.mat.uniforms; o.tScene.value = this.a.texture; o.tDepth.value = this.a.depthTexture; o.uVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); o.uView.value.copy(cam.matrixWorldInverse); o.uNF.value.set(cam.near, cam.far);
     r.autoClear = false; r.setRenderTarget(this.b); r.render(this.sea, cam); r.autoClear = true;
@@ -72,6 +72,6 @@ void main(){ vec4 c0=texture2D(tD,vUv); vec3 o=texture2D(t,vUv).rgb; vec3 res=o;
     const nb = this.m.length; let src = this.c; for (let i = 0; i < nb; i++) { this.down.u.t.value = src.texture; this.down.u.px.value.set(1 / src.width, 1 / src.height); this.down.u.th.value = i ? 0 : .85; this.down.render(r, this.m[i]); src = this.m[i]; }
     r.autoClear = false; for (let i = nb - 1; i > 0; i--) { this.up.u.t.value = this.m[i].texture; this.up.u.px.value.set(1 / this.m[i].width, 1 / this.m[i].height); this.up.render(r, this.m[i - 1]); } r.autoClear = true;
     const f = this.fx, t = this.tone.u; t.tC.value = this.c.texture; t.tB.value = this.m[0].texture; t.uBloom.value = (U.uUnder.value ? .07 : .05) * (quality.lite ? 1.2 : 1); t.uFx.value.set(f.hurt, f.flash, f.breath, f.fade); t.uWet.value = f.wet; this.tone.render(r, this.l);
-    const p = this.paint.u; p.t.value = this.l.texture; p.tD.value = this.c.texture; { const s = Math.min(Math.max(1, this.H / 1300), 1.8); p.px.value.set(s / this.W, s / this.H); } /* brush marks and ink keep their size on a 4K screen */ this.paint.render(r, null);
+    const p = this.paint.u; p.t.value = this.l.texture; p.uWide.value = quality.level > 1 ? 1.4 : 1; p.tD.value = this.c.texture; { const s = Math.min(Math.max(1, this.H / 1300), 1.8); p.px.value.set(s / this.W, s / this.H); } /* brush marks and ink keep their size on a 4K screen */ this.paint.render(r, null);
   }
 }

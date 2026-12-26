@@ -89,6 +89,8 @@ function distance() { // exact distance to the shoreline on both sides
   for (let p = 0; p < 3; p++) { for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { const k = y * N + x; t[k] = (shore[k] * 4 + (shore[k - 1] + shore[k + 1] + shore[k - N] + shore[k + N]) * 2 + shore[k - N - 1] + shore[k - N + 1] + shore[k + N - 1] + shore[k + N + 1]) / 16; } for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) shore[y * N + x] = t[y * N + x]; }
 }
 function surface() {
+  // hollows and ridges, from the height against its surroundings at two sizes; only the island needs it
+  const cav = new Float32Array(N * N).fill(.5); { const A = 300, B = 724, w = B - A, box = (R) => { const a = new Float32Array(w * w), b = new Float32Array(w * w), q = 1 / (2 * R + 1), cl = v => v < 0 ? 0 : v > w - 1 ? w - 1 : v; for (let j = 0; j < w; j++) { let s = 0; const o = (j + A) * N + A; for (let i = -R; i <= R; i++) s += heights[o + cl(i)]; for (let i = 0; i < w; i++) { a[j * w + i] = s * q; s += heights[o + cl(i + R + 1)] - heights[o + cl(i - R)]; } } for (let i = 0; i < w; i++) { let s = 0; for (let j = -R; j <= R; j++) s += a[cl(j) * w + i]; for (let j = 0; j < w; j++) { b[j * w + i] = s * q; s += a[cl(j + R + 1) * w + i] - a[cl(j - R) * w + i]; } } return b; }; const s = box(3), l = box(11); for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { const k = (j + A) * N + i + A, h = heights[k], q = j * w + i; cav[k] = clamp(.5 + (h - s[q]) * .20 + (h - l[q]) * .055); } }
   const surf = new Float32Array(N * N * 4), ht = new Float32Array(N * N * 4);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const k = j * N + i, x = i - H, z = j - H, h = heights[k]; const l = heights[k - (i > 0 ? 1 : 0)], r = heights[k + (i < N - 1 ? 1 : 0)], u = heights[k - (j > 0 ? N : 0)], d = heights[k + (j < N - 1 ? N : 0)];
@@ -104,7 +106,7 @@ function surface() {
       const pa = Math.abs(Math.atan2(Math.sin(Math.atan2(z, x) - 1.02), Math.cos(Math.atan2(z, x) - 1.02)) * Math.hypot(x, z)); reef *= smooth(5, 13, pa); rock = 0;
     }
     canopy[k] = can; const o = k * 4; splat[o] = grass * 255; splat[o + 1] = rock * 255; splat[o + 2] = 0; splat[o + 3] = reef * 255;
-    surf[o] = nx; surf[o + 1] = nz; surf[o + 2] = can; surf[o + 3] = reef; ht[o] = h; ht[o + 1] = shore[k]; ht[o + 2] = expo[k]; ht[o + 3] = reefD[k];
+    surf[o] = nx; surf[o + 1] = nz; surf[o + 2] = can; surf[o + 3] = cav[k]; ht[o] = h; ht[o + 1] = shore[k]; ht[o + 2] = expo[k]; ht[o + 3] = reefD[k];
   }
   // soften the canopy map so the ground darkens gently under trees
   const mk = (data, type, fmt = THREE.RGBAFormat) => { if (quality.half && type === THREE.FloatType) { const f = THREE.DataUtils.toHalfFloat, h = new Uint16Array(data.length); for (let i = 0; i < h.length; i++) h[i] = f(data[i]); data = h; type = THREE.HalfFloatType; } const t = new THREE.DataTexture(data, N, N, fmt, type); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t; };

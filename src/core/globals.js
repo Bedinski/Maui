@@ -15,9 +15,10 @@ export const U = {
   uCloudShade: { value: new THREE.Color() },
   uNight: { value: 0 },
   uHeightTex: { value: null },         // R height, G distance to shore, B wave exposure, A distance to reef crest
-  uSurfTex: { value: null },           // RG normal.xz, B canopy shade, A reef rock amount
+  uSurfTex: { value: null },           // RG normal.xz, B canopy shade, A hollow (0) to ridge (1)
   uSplatTex: { value: null },          // R grass, G rock, B camp/path, A wet pools
   uNoise: { value: null },             // tiling noise: R fbm, G brush streaks, B cells, A fine grain
+  uGrad: { value: null },              // slopes of the noise picture: RG of its fbm, BA of its cells
   uLace: { value: null },              // tiling foam lace
   uWaveA: { value: null }, uWaveB: { value: null },
   uCaustic: { value: null },
