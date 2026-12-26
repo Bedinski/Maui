@@ -1,0 +1,106 @@
+import * as THREE from 'three';
+import { U } from './globals.js';
+import { GLSL_ALL } from './glsl.js';
+// All solid things use one lighting recipe: a soft two-step cel ramp, cool painted shade, brush-stroke
+// variation in the colour, and proper under-water light (caustics, colour loss with depth).
+const LIGHTS = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+  'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );',
+  `float rawNL = dot( geometryNormal, directLight.direction );
+	#ifdef FOLIAGE
+	float dotNL = smoothstep( -0.55, 0.12, rawNL ) * 0.62 + smoothstep( 0.15, 0.7, rawNL ) * 0.42;
+	dotNL += pow( saturate( dot( -geometryViewDir, directLight.direction ) ), 4.0 ) * 0.55;
+	#else
+	float dotNL = smoothstep( 0.0, 0.26, rawNL ) * 0.66 + smoothstep( 0.32, 0.86, rawNL ) * 0.34;
+	#endif`).replace('reflectedLight.directSpecular += irradiance * specularBRDF', 'reflectedLight.directSpecular += min( specularBRDF, vec3( 6.0 ) ) * smoothstep( 0.0, 0.2, rawNL ) * directLight.color');
+const FRAG_LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= gSun;');
+const WIND = {
+  none: '',
+  // trunks only lean; leaves flutter by how far they are from the trunk
+  palm: `{ vec3 o=(modelMatrix*IM[3]).xyz; float ph=o.x*.11+o.z*.09; float gust=.55+.45*sin(uTime*.37+ph*.6); float lean=aWind.x*aWind.x*(sin(uTime*.9+ph)*.28+.42)*gust*uWind.z;
+    wp4.xz+=uWind.xy*lean; float fl=aWind.y; float a=uTime*(2.1+aWind.z*.6)+aWind.z*6.28+ph; wp4.y+=sin(a)*fl*.16*gust*uWind.z; wp4.xz+=uWind.xy*(sin(a*1.3+1.)*.10+.12*gust)*fl*uWind.z; }`,
+  leaf: `{ vec3 o=(modelMatrix*IM[3]).xyz; float ph=o.x*.13+o.z*.1; float a=uTime*1.7+wp4.x*.8+wp4.z*.7; float g=.5+.5*sin(uTime*.4+ph); wp4.xyz+=vec3(uWind.x,.25,uWind.y)*sin(a)*.05*aWind.x*(.6+g)*uWind.z; wp4.xz+=uWind.xy*aWind.y*.05*(sin(uTime*.8+ph)+1.)*g*uWind.z; }`,
+  sea: `{ vec3 o=(modelMatrix*IM[3]).xyz; float hgt=max(wp4.y-o.y,0.); float ph=o.x*.35+o.z*.31; float s=sin(uTime*.85+ph)+.35*sin(uTime*2.1+ph*2.+hgt*1.5); wp4.xz+=vec2(.8,.6)*s*SEAFLEX*hgt*hgt; }`,
+};
+let id = 0;
+export function makeMat(opts = {}) {
+  const { wind = 'none', foliage = false, seaflex = 0.05, vertPars = '', vert = '', local = '', fragPars = '', albedo = '', normal = '', post = '', uniforms = {}, paint = 0.16, rim = 0.16, key = '', depthMat = null, attrWind = wind === 'palm' || wind === 'leaf', ...mp } = opts;
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...mp });
+  const patchVertex = (sh) => {
+    Object.assign(sh.uniforms, U, uniforms);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+#ifndef LIBV
+#define LIBV
+uniform float uTime; uniform vec3 uCamPos; uniform vec4 uWind; uniform vec3 uPlayer; uniform sampler2D uHeightTex; uniform sampler2D uSplatTex; uniform sampler2D uNoise; uniform sampler2D uSurfTex;
+varying vec3 vWP; varying float vInst;
+#ifdef USE_INSTANCING
+#define IM instanceMatrix
+#else
+#define IM mat4(1.)
+#endif
+#define SEAFLEX ${seaflex.toFixed(4)}
+${attrWind ? 'attribute vec3 aWind;' : ''}
+#endif
+${vertPars}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${local}`)
+      .replace('#include <project_vertex>', `
+vec4 wp4 = vec4( transformed, 1.0 );
+#ifdef USE_INSTANCING
+wp4 = instanceMatrix * wp4;
+vInst = fract( dot( instanceMatrix[3].xyz, vec3( 0.137, 0.0, 0.219 ) ) );
+#else
+vInst = 0.5;
+#endif
+wp4 = modelMatrix * wp4;
+${vert}
+${WIND[wind]}
+vWP = wp4.xyz;
+vec4 mvPosition = viewMatrix * wp4;
+gl_Position = projectionMatrix * mvPosition;`)
+      .replace('#include <worldpos_vertex>', `#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0
+vec4 worldPosition = wp4;
+#endif`);
+  };
+  m.onBeforeCompile = (sh) => {
+    patchVertex(sh);
+    sh.fragmentShader = (foliage ? '#define FOLIAGE\n' : '') + sh.fragmentShader
+      .replace('#include <common>', `#include <common>\n${GLSL_ALL}\nvarying vec3 vWP; varying float vInst; vec3 gSun=vec3(1.); vec3 gAmb=vec3(1.); float gUnder=0.; vec3 gEmit=vec3(0.); vec3 gN=vec3(0.,1.,0.);\n${fragPars}`)
+      .replace('#include <lights_physical_pars_fragment>', LIGHTS)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{ vec2 bp=abs(vWP.xz)+vWP.y*vec2(.73,.41); float br=texture2D(uNoise,bp*.31).g-.5, bl=texture2D(uNoise,bp*.047).r-.5; diffuseColor.rgb*=1.+(br*.9+bl*1.1)*${paint.toFixed(3)}; }
+${(foliage || wind !== 'none') && !/grass|weed/.test(key) ? '{ float cd=length(vWP-uCamPos); if(cd<1.3&&ign(gl_FragCoord.xy)>smoothstep(.45,1.3,cd)) discard; }' : ''}
+diffuseColor.rgb=clamp(diffuseColor.rgb,vec3(.004),vec3(1.));
+gUnder=smoothstep(.12,-.18,vWP.y);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+gN=inverseTransformDirection(normal,viewMatrix);
+${normal}
+${albedo}
+float dep=max(-vWP.y,0.);
+if(gUnder>0.){ vec3 T=exp(-ABS_DOWN*dep*1.15); float ca=causticAt(vWP,0.); float face=sat(gN.y*.75+.45); vec3 cs=T*(.42+ca*1.55*mix(.35,1.,face)); gSun=mix(gSun,cs,gUnder); gAmb=mix(gAmb,(exp(-ABS_DOWN*dep*.75)*vec3(.80,1.0,1.03))*(.88+.35*sat(gN.y)),gUnder); }
+else { // damp line where the sea has just been
+  float wetl=smoothstep(.75,.12,vWP.y); diffuseColor.rgb*=mix(1.,.72,wetl*step(-.5,vWP.y)); roughnessFactor=mix(roughnessFactor,roughnessFactor*.55,wetl); }
+normal=normalize((viewMatrix*vec4(gN,0.)).xyz);`)
+      .replace('#include <lights_fragment_begin>', FRAG_LIGHTS)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+reflectedLight.indirectDiffuse*=gAmb;`)
+      .replace('#include <opaque_fragment>', `
+{ vec3 V=normalize(uCamPos-vWP); float fr=pow(1.-sat(dot(V,gN)),3.5); vec3 rc=mix(mix(uHorizon,uGlow,.25)*.8,mix(uWaterShallow,vec3(.8),.45)*.8*dot(uSunColor,vec3(.33)),gUnder); outgoingLight+=diffuseColor.rgb*0.+rc*fr*${rim.toFixed(3)}*(.35+.65*sat(gN.y+.4)); }
+outgoingLight+=gEmit;
+${post}
+outgoingLight=min(outgoingLight,vec3(6.));
+#include <opaque_fragment>
+if(uUnder<.5&&gUnder<.99) gl_FragColor.rgb=mix(airFog(gl_FragColor.rgb,vWP),gl_FragColor.rgb,gUnder);`)
+      .replace('#include <fog_fragment>', '');
+  };
+  const k = 'm' + (key || id++) + wind + foliage + seaflex + paint + rim;
+  m.customProgramCacheKey = () => k;
+  if (wind !== 'none' || vert || local) {
+    const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking, side: m.side, alphaTest: m.alphaTest, map: m.alphaTest ? m.map : null });
+    d.onBeforeCompile = patchVertex; d.customProgramCacheKey = () => k + 'd'; m.userData.depth = d;
+  }
+  return m;
+}
+// turns a loaded GLB material into ours, keeping its pictures
+export function fromStandard(src, opts = {}) {
+  return makeMat({ map: src.map, normalMap: src.normalMap, color: src.color?.clone?.() ?? 0xffffff, side: src.side, roughness: 0.8, ...opts });
+}
+export const bindDepth = (mesh) => { if (mesh.material.userData?.depth) mesh.customDepthMaterial = mesh.material.userData.depth; return mesh; };
