@@ -9,13 +9,13 @@ const swell = [];
   for (let i = 0; i < WAVES; i++) { const a = base + (r() - 0.5) * (0.5 + i * 0.28); swell.push(new THREE.Vector4(Math.cos(a), Math.sin(a), Math.PI * 2 / L[i], A[i])); } U.uSwell.value = swell; }
 const fr = x => x - Math.floor(x);
 const hash12 = (x, y) => { let a = fr(x * .1031), b = fr(y * .1031), c = a; const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33); a += d; b += d; c += d; return fr((a + b) * c); };
-let noisePix = null, NP = 0;   // copy of the noise picture so breakers match on both sides
-export function readNoise(renderer, tex) { const s = 256; const t = rt(s, s, { type: THREE.UnsignedByteType }); const p = new Pass('uniform sampler2D t; void main(){ gl_FragColor=texture2D(t,vUv); }', { t: { value: tex } }); p.render(renderer, t); noisePix = new Uint8Array(s * s * 4); renderer.readRenderTargetPixels(t, 0, 0, s, s, noisePix); renderer.setRenderTarget(null); NP = s; t.dispose(); }
-function noiseR(u, v) { if (!noisePix) return 0.5; u = fr(u) * NP - .5; v = fr(v) * NP - .5; const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, g = (x, y) => noisePix[(((y + NP) % NP) * NP + ((x + NP) % NP)) * 4] / 255; return (g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - b) + (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * b; }
+let noisePix = null, NP = 0, softPix = null; const SOFT = 32;   // copy of the noise picture so breakers match on both sides
+export function readNoise(renderer, tex) { const read = (s, lod) => { const t = rt(s, s, { type: THREE.UnsignedByteType }); const p = new Pass(`uniform sampler2D t; void main(){ gl_FragColor=textureLod(t,vUv,${lod}); }`, { t: { value: tex } }); p.render(renderer, t); const px = new Uint8Array(s * s * 4); renderer.readRenderTargetPixels(t, 0, 0, s, s, px); renderer.setRenderTarget(null); t.dispose(); return px; }; NP = 256; noisePix = read(NP, '2.'); softPix = read(SOFT, '5.'); }
+function noiseR(u, v, P = noisePix, N = NP) { if (!P) return 0.5; u = fr(u) * N - .5; v = fr(v) * N - .5; const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, g = (x, y) => P[(((y + N) % N) * N + ((x + N) % N)) * 4] / 255; return (g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - b) + (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * b; }
 function breaker(d, x, z, t, lam, spd, brk, zone, tail, amp) {
   const env = smooth(zone, zone * .35, d) * smooth(-tail, -tail * .15, d); if (env <= .001) return 0;
   const ph = (d + spd * t) / lam + (noiseR(x * .0052, z * .0052) - .5) * 1.5, id = Math.floor(ph), f = ph - id, h1 = hash12(id, 7);
-  const A = amp * env * (.35 + .65 * h1) * smooth(.30, .62, noiseR(x * .0031 + id * .37, z * .0031 + h1)); const broke = smooth(brk, brk * .25, d), q = f - .42, w = q < 0 ? .085 - .05 * broke : .17 + .07 * broke;
+  const A = amp * env * (.35 + .65 * h1) * smooth(.34, .58, noiseR(x * .0031 + id * .37, z * .0031 + h1, softPix, SOFT)); const broke = smooth(brk, brk * .25, d), q = f - .42, w = q < 0 ? .085 - .05 * broke : .17 + .07 * broke;
   let h = Math.exp(-q * q / (w * w)); if (q >= 0) h *= 1 - broke * .35; return A * h;
 }
 export function waterHeight(x, z, t = U.uTime.value) {
@@ -58,11 +58,12 @@ ${w.map(v => `ph=dot(p,vec2(${v[0].toFixed(1)},${v[1].toFixed(1)}))-uTime*${(v[2
     this.mat = new THREE.ShaderMaterial({
       side: THREE.DoubleSide, uniforms: { ...U, tScene: { value: null }, tDepth: { value: null }, uVP: { value: new THREE.Matrix4() }, uView: { value: new THREE.Matrix4() }, uWakeOn: { value: 0 }, uNF: { value: new THREE.Vector2(.12, 9000) }, uWake: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4(0, 0, -99, 0)) } },
       vertexShader: `${GLSL_UNI}
+#define RINGS ${quality.lite ? '.085' : '.055'}
 float hash12(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);} mat2 rot2(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);} float sat(float x){return clamp(x,0.,1.);}
 ${GLSL_ALL.slice(GLSL_ALL.indexOf('vec4 terr('), GLSL_ALL.indexOf('const vec3 ABS_DOWN'))}
 varying vec2 vP; varying vec3 vW; varying float vThrow;
 void main(){ vec2 p=position.xz+uCamPos.xz; float dist=length(position.xz); vP=p; vec4 t=terr(p); if(max(abs(p.x),abs(p.y))>505.) t=vec4(-52.,400.,1.,300.);
- vec2 sl; vec3 d=swellAt(p,t.b,sl)*smoothstep(5000.,900.,dist); vec3 s=surf(p,t); vThrow=s.y;
+ vec2 sl; vec3 d=swellAt(p,t.b,sl)*smoothstep(5000.,900.,dist); vec3 s=surf(p,t,max(dist-18.,0.)*RINGS); s.y*=smoothstep(170.,60.,dist); vThrow=s.y;
  vec2 e=vec2(1.5,0.); vec2 gs=vec2(terr(p+e.xy).g-terr(p-e.xy).g,terr(p+e.yx).g-terr(p-e.yx).g), gr=vec2(terr(p+e.xy).a-terr(p-e.xy).a,terr(p+e.yx).a-terr(p-e.yx).a);
  vec2 dir=-normalize(mix(gs,gr,step(t.a,60.)*step(20.,t.g))+1e-4); float rip=mix(.45,1.,t.b);
  d.xz+=dir*s.y; d.y+=s.x; d.y+=rippleA(p).x*rip*smoothstep(90.,30.,dist)+rippleB(p).x*rip*smoothstep(16.,5.,dist);
@@ -108,7 +109,7 @@ void main(){
     if(F<1.){ vec3 sky=skyColor(normalize(rf),.55)*vec3(.82,1.02,1.04)*1.15; col=mix(sky,mirror,F); ew=(1.-F); }
     float edge=smoothstep(.0,.10,abs(ci-.66)); col+=uWaterShallow*sun*(1.-edge)*.25; col+=uSunColor*pow(sat(dot(normalize(rf+1e-4),uTrueSun)),60.)*ew*1.6;
     float fm=s0.z*.8+wk*.7; float lc=texture2D(uLace,vP*.19).r; col=mix(col,vec3(.62,.86,.90)*sun*1.1,smoothstep(1.-fm,1.25-fm*.6,lc+.15)*.75);
-    gl_FragColor=vec4(col,1.); return; }
+    gl_FragColor=vec4(col,0.); return; } // alpha 0 marks a sea pixel for the ink pass
   if(dot(N,V)<.02) N=normalize(N+V*(.04-dot(N,V)));
   float nv=sat(dot(N,V));
   // what is under the surface
@@ -134,7 +135,7 @@ void main(){
   vec2 fuv=vP+N.xz*.6; float lc=texture2D(uLace,fuv*.115+vec2(uTime*.006,0.)).r*.62+texture2D(uLace,rot2(.7)*fuv*.31-vec2(0.,uTime*.01)).r*.5; float fs=sat(foam); float m=smoothstep(1.-fs,1.-fs*.55+.10,lc+fs*.32); float soft=smoothstep(.15,1.,fs)*.35;
   vec3 fc=mix(uHorizon*.55+uZenith*.18,uSunColor*.72+uHorizon*.32,smoothstep(.0,.8,dot(N,uSunDir)*.8+lc*.35)); col=mix(col,fc,sat(m*.92+soft));
   col=mix(col,bed,smoothstep(.09,.0,thick)*smoothstep(60.,10.,dist));
-  gl_FragColor=vec4(airFog(col,vW),1.);
+  gl_FragColor=vec4(airFog(col,vW),0.);
 }` });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.layers.set(1); this.mesh.renderOrder = 1; scene.add(this.mesh); this.wi = 0;
   }

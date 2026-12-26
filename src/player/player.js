@@ -7,7 +7,7 @@ import { makeMat } from '../core/material.js';
 import { Body } from './body.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const _a = V(), _b = V(), _c = V(), _n = V(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion();
-const MID = .98;
+const MID = .98, EDGE = 350; // past EDGE a current turns swimmers back; everything worth finding lies well inside
 export class Player {
   constructor(scene, cam, fx, ocean) {
     this.scene = scene; this.cam = cam; this.fx = fx; this.ocean = ocean; this.p = V(); this.v = V(); this.yaw = Math.PI; this.camYaw = 0; this.camPitch = -.1; this.arm = 3.6; this.shoulder = 0; this.look = V(); this.solids = []; this.body = new Body(); scene.add(this.body.root); this.fov = 62; this.kick = V(); this.roll = 0; this.shake = 0; this.pull = 0; this.canMove = true; this.gear = { mask: false, spear: false, fins: false, tank: false }; this.breathMax = 38; this.breath = 38; this.swim = false; this.under = false; this.grounded = true; this.stepD = 0; this.noise = 3; this.on = {}; this.turn = 0; this.face = new THREE.Quaternion(); this.focus = 0; this.time = 0; this.dist = 3.6; this.camPos = V(); this.camReady = false; this.lookV = [0, 0];
@@ -17,6 +17,8 @@ export class Player {
   emit(k, ...a) { this.on[k]?.(...a); }
   center(o = _a) { return o.copy(this.p).setY(this.p.y + MID); }
   warp(x, z, yaw = 0, y = null) { this.p.set(x, y ?? heightAt(x, z), z); this.v.set(0, 0, 0); this.yaw = yaw; this.camYaw = yaw; this.camReady = false; this.swim = this.under = false; this.face.setFromAxisAngle(UP, yaw); }
+  // spear back in the hand, whatever it was doing; a fish on it swims free
+  stow() { const s = this.spear; if (s.f) { s.f.state = 'swim'; s.f.fear = 1; s.f.from = this.p.clone(); s.f.v.set(0, 0, 0); } s.f = s.lock = s.sd = s.dir = s.from = null; s.state = 'hand'; s.tension = s.pull = 0; s.surge = false; this.target = null; this.line.visible = false; }
   floor(x, y, z) { // highest thing to stand on below y+step
     let g = heightAt(x, z), n = null; if (rockDist(x, y + .2, z) < 1.4) { for (let h = y + .62; h > Math.max(g, y - 1.2); h -= .08) if (rockDist(x, h, z) < 0) { if (h < y + .6) { g = Math.max(g, h + .08); n = 1; } break; } } for (const s of this.solids) { if (!s.flat) continue; if ((x - s.x) ** 2 + (z - s.z) ** 2 < s.r * s.r && s.top < y + .55 && s.top > g) g = s.top; } return g;
   }
@@ -49,7 +51,7 @@ export class Player {
       w.set(f.x * cp, sn, f.z * cp).multiplyScalar(my).addScaledVector(rt, mx); if (this.canMove && i.up) w.y += .95; if (this.canMove && i.down) w.y -= .95; const l = w.length(); if (l > 1) w.divideScalar(l); w.multiplyScalar(sp); const act = l > .08; const k = act ? 2.7 : .95; this.v.x = damp(this.v.x, w.x, k, dt); this.v.y = damp(this.v.y, w.y + (act ? 0 : .06), k, dt); this.v.z = damp(this.v.z, w.z, k, dt); this.kickT = (this.kickT || 0) + dt * (sprint ? 1.6 : 1) * (act ? 1 : 0); if (this.kickT > .95) { this.kickT = 0; this.emit('kick', sprint); }
       if (c > water - .30 && this.v.y > -.4 && (this.v.y > .15 || i.up || !act)) { this.under = false; const big = this.v.y > 2.2; this.fx.splash(this.p.x, water, this.p.z, big ? .9 : .4); this.ocean.ripple(this.p.x, this.p.z, big ? .7 : .4); this.emit('surface', this.breath / this.breathMax, big); this.v.y *= big ? .8 : .4; }
     }
-    this.p.addScaledVector(this.v, dt); if (this.under && this.p.y + MID > water - .12) this.p.y = water - .12 - MID; this.blockers(.34, this.p.y + .5, this.p.y + 1.4);
+    this.p.addScaledVector(this.v, dt); for (const a of ['x', 'z']) { const o = Math.abs(this.p[a]) - EDGE; if (o > 0) { this.p[a] -= Math.sign(this.p[a]) * Math.min(o * .3, 14) * dt; if (o > 4) this.emit('edge'); } } if (this.under && this.p.y + MID > water - .12) this.p.y = water - .12 - MID; this.blockers(.34, this.p.y + .5, this.p.y + 1.4);
     // glide along rock instead of sticking to it
     for (let q = 0; q < 2; q++) { const cx = this.p.x, cy = this.p.y + MID, cz = this.p.z, d = rockDist(cx, cy, cz); if (d < .46) { rockNormal(cx, cy, cz, _n); this.p.addScaledVector(_n, .46 - d); const vn = this.v.dot(_n); if (vn < 0) this.v.addScaledVector(_n, -vn * .98); } } const g = heightAt(this.p.x, this.p.z), minC = g + .40; if (this.p.y + MID < minC) { this.p.y = minC - MID; normalAt(this.p.x, this.p.z, _n); const vn = this.v.dot(_n); if (vn < 0) this.v.addScaledVector(_n, -vn); if (this.v.length() > 1.4 && Math.random() < dt * 5) this.fx.sand(this.p.x, g, this.p.z, 3); }
     if (water - g < 1.05 && this.p.y < g + .45) { this.swim = false; this.under = false; this.p.y = Math.max(this.p.y, g); this.grounded = true; this.v.y = 0; }

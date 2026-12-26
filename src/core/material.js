@@ -74,7 +74,9 @@ vec4 worldPosition = wp4;
       .replace('#include <lights_physical_pars_fragment>', LIGHTS)
       .replace('#include <color_fragment>', `#include <color_fragment>
 ${paint ? `{ vec2 bp=abs(vWP.xz)+vWP.y*vec2(.73,.41); float br=texture2D(uNoise,bp*.31).g-.5, bl=texture2D(uNoise,bp*.047).r-.5; diffuseColor.rgb*=1.+(br*.9+bl*1.1)*${paint.toFixed(3)}; }` : ''}
-${(foliage || wind !== 'none') && !/grass|weed/.test(key) ? '{ float cd=length(vWP-uCamPos); if(cd<1.3&&ign(gl_FragCoord.xy)>smoothstep(.45,1.3,cd)) discard; }' : ''}
+${(foliage || wind !== 'none') && !/grass|weed/.test(key) ? `{ vec3 cv=vWP-uCamPos; float cd=length(cv); if(cd<7.){ // leaves and trunks melt away close to the lens, and wherever they would hide the player
+  float see=smoothstep(.45,1.3,cd); vec3 cp=uPlayer+vec3(0.,1.05,0.)-uCamPos; float pl=dot(cp,cp),pk=dot(cv,cp)/max(pl,.01); if(pl<56.&&pk>0.&&pk<.9) see=min(see,max(smoothstep(.40,.85,length((cv-cp*pk)*vec3(1.,.72,1.))),smoothstep(.72,.9,pk)));
+  if(see<1.&&ign(gl_FragCoord.xy)>see) discard; } }` : ''}
 diffuseColor.rgb=clamp(diffuseColor.rgb,vec3(.004),vec3(1.));
 gUnder=smoothstep(.12,-.18,vWP.y);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -83,8 +85,8 @@ ${normal}
 ${albedo}
 float dep=max(-vWP.y,0.);
 if(gUnder>0.){ vec3 T=exp(-ABS_DOWN*dep*1.15); float ca=causticAt(vWP,0.); float face=sat(gN.y*.75+.45); vec3 cs=T*(.42+ca*1.55*mix(.35,1.,face)); gSun=mix(gSun,cs,gUnder); gAmb=mix(gAmb,(exp(-ABS_DOWN*dep*.75)*vec3(.80,1.0,1.03))*(.88+.35*sat(gN.y)),gUnder); }
-else { // damp line where the sea has just been
-  float wetl=smoothstep(.75,.12,vWP.y); diffuseColor.rgb*=mix(1.,.72,wetl*step(-.5,vWP.y)); roughnessFactor=mix(roughnessFactor,roughnessFactor*.55,wetl); }
+if(gUnder<1.){ // damp line where the sea has just been, giving way to the light under water
+  float wetl=smoothstep(.75,.12,vWP.y)*(1.-gUnder); diffuseColor.rgb*=mix(1.,.72,wetl); roughnessFactor=mix(roughnessFactor,roughnessFactor*.55,wetl); }
 normal=normalize((viewMatrix*vec4(gN,0.)).xyz);`)
       .replace('#include <lights_fragment_begin>', FRAG_LIGHTS)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>

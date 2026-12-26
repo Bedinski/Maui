@@ -48,21 +48,23 @@ vec3 airFog(vec3 col,vec3 wp){
 export const GLSL_WAVES = /* glsl */`
 vec4 terr(vec2 p){ return textureLod(uHeightTex,(p+512.5)/1024.,0.); }
 // one travelling breaker: x = height, y = forward throw, z = foam
-vec3 breaker(float d,vec2 p,float lam,float spd,float brk,float zone,float tail,float amp){
+// broad: how wide the crest must at least be (in metres) for the mesh to follow it without jagged teeth
+vec3 breaker(float d,vec2 p,float lam,float spd,float brk,float zone,float tail,float amp,float broad){
   float env=smoothstep(zone,zone*.35,d)*smoothstep(-tail,-tail*.15,d); if(env<=.001) return vec3(0.);
   float wob=(textureLod(uNoise,p*.0052,2.).r-.5)*1.5; float ph=(d+spd*uTime)/lam+wob; float id=floor(ph),f=fract(ph);
-  float h1=hash12(vec2(id,7.)); float along=textureLod(uNoise,p*.0031+vec2(id*.37,h1),2.).r;
-  float A=amp*env*mix(.35,1.,h1)*smoothstep(.30,.62,along);
-  float broke=smoothstep(brk,brk*.25,d); float fr=mix(.085,.035,broke),bk=mix(.17,.24,broke);
+  float h1=hash12(vec2(id,7.)); float along=textureLod(uNoise,p*.0031+vec2(id*.37,h1),5.).r;
+  float A=amp*env*mix(.35,1.,h1)*smoothstep(.34,.58,along); // read soft, so a wave tapers off at its ends
+  float broke=smoothstep(brk,brk*.25,d); float least=min(broad/lam,.20),fr=max(mix(.085,.035,broke),least),bk=max(mix(.17,.24,broke),least);
   float x=f-.42; float w=x<0.?fr:bk; float h=exp(-x*x/(w*w)); h=mix(h,h*(1.-broke*.35),step(0.,x));
   float foam=broke*(smoothstep(-.06,.0,x)*exp(-max(x,0.)*3.2))+smoothstep(.72,1.,h)*smoothstep(brk*1.9,brk,d)*.8;
   return vec3(A*h,A*h*h*mix(.5,1.5,broke),foam*sat(A*2.2/amp));
 }
-vec3 surf(vec2 p,vec4 t){
-  vec3 a=breaker(t.g,p,15.,2.7,11.,46.,5.,.62);
-  vec3 b=breaker(t.a,p,44.,6.2,13.,88.,34.,1.9)*step(.02,t.b);
+vec3 surf(vec2 p,vec4 t,float broad){
+  vec3 a=breaker(t.g,p,15.,2.7,11.,46.,5.,.62,broad);
+  vec3 b=breaker(t.a,p,44.,6.2,13.,88.,34.,1.9,broad)*step(.02,t.b);
   return a+b;
 }
+vec3 surf(vec2 p,vec4 t){ return surf(p,t,0.); }
 vec3 swellAt(vec2 p,float ex,out vec2 sl){
   vec3 o=vec3(0.); sl=vec2(0.);
   for(int i=0;i<${WAVES};i++){ vec4 w=uSwell[i]; float k=w.z,A=w.w*ex; float ph=dot(w.xy,p)*k-sqrt(9.81*k)*uTime+float(i)*1.7; float s=sin(ph),c=cos(ph);
