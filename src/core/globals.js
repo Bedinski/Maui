@@ -24,6 +24,7 @@ export const U = {
   uCaustic: { value: null },
   uCloudPano: { value: null },
   uSwell: { value: [] },
+  uWx: { value: new THREE.Vector4(0, 0, 0, 0) },   // storm, shining sea, lightning, dive lamp
   uUnder: { value: 0 },                // 1 when the camera is under water
   uWaterDeep: { value: new THREE.Color(0.012, 0.115, 0.215) },
   uWaterShallow: { value: new THREE.Color(0.05, 0.46, 0.50) },

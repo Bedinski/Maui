@@ -1,0 +1,33 @@
+// Cooking, perks and pearl upgrades: the numbers behind them, in one place.
+export const GROUP = { small: ['tang', 'butterfly', 'sergeant', 'fusilier', 'angel', 'soldier'], firm: ['parrot', 'snapper', 'grouper'], fast: ['trevally', 'mahi', 'barracuda'], crab: ['crab'], lobster: ['lobster'] };
+export const GROUPS = { small: 'Small reef fish', firm: 'Firm fish', fast: 'Fast fish', crab: 'Crab', lobster: 'Lobster' };
+export const groupOf = k => Object.keys(GROUP).find(g => GROUP[g].includes(k)) || 'small';
+// food, water, health for everything that can be eaten
+export const FOODS = { coconut: [6, 32, 0], lime: [4, 14, 0], grape: [6, 6, 2], fish: [11, 2, -5], meal: [32, 0, 10], smoked: [48, 0, 12], ceviche: [40, 14, 20], stew: [55, 20, 30], steak: [55, 0, 25], salad: [38, 14, 20], thermidor: [50, 8, 30], feast: [90, 30, 60] };
+export const DISHES = [
+  { k: 'ceviche', n: 'Lime ceviche', c: { small: 2, lime: 1 }, perk: 'breath' },
+  { k: 'stew', n: 'Coconut stew', c: { firm: 2, coconut: 1 }, perk: 'warm' },
+  { k: 'steak', n: 'Seared steak', c: { fast: 2 }, perk: 'swift' },
+  { k: 'salad', n: 'Crab and sea grapes', c: { crab: 1, grape: 2 }, perk: 'aim' },
+  { k: 'thermidor', n: 'Coconut lobster', c: { lobster: 1, coconut: 1 }, perk: 'eyes' },
+  { k: 'feast', n: 'Castaway’s feast', c: { small: 1, firm: 1, fast: 1, lime: 1 }, perk: 'feast', need: 'fish' },
+];
+// what a good meal does, and for how many seconds
+export const PERK_TIME = 480, PERK_MAX = 2;
+export const PERKS = {
+  breath: { n: 'Big lungs', d: 'Hold your breath 40% longer' }, warm: { n: 'Warm inside', d: 'Dive 8 m deeper before the cold bites' }, swift: { n: 'Quick fins', d: 'Swim 20% faster' },
+  aim: { n: 'Steady hand', d: 'Draw faster, and time slows more as you aim' }, eyes: { n: 'Night eyes', d: 'See far further in dark water' }, feast: { n: 'Full of life', d: 'A little of everything' },
+};
+export const UPGRADES = [
+  { k: 'lungs', n: 'Trained lungs', d: '15% more breath', p: [1, 2, 3] },
+  { k: 'belt', n: 'Weight belt', d: 'Dive 8 m deeper in comfort', p: [2, 4] },
+  { k: 'lamp', n: 'Dive lamp', d: 'Lights the dark and makes corals glow', p: [2] },
+  { k: 'barb', n: 'Barbed tip', d: 'Big fish strain the line far less', p: [2] },
+  { k: 'bands', n: 'Double bands', d: 'The spear flies further and faster', p: [3] },
+];
+export const COMFORT = ['seats', 'hammock', 'torch', 'rack', 'rain', 'radio', 'chime', 'lights', 'trophy'];
+// everything that changes the diver, folded into one set of numbers
+export function mods(up, on, rested) {
+  const f = on('feast') ? .6 : 0, k = (p, v) => on(p) ? v : v * f;
+  return { breath: 1 + up.lungs * .15 + k('breath', .4) + (rested ? .1 : 0), deep: 18 + up.belt * 8 + k('warm', 8), swim: 1 + k('swift', .2), draw: 1 + k('aim', .6), slow: k('aim', 1), light: Math.max(up.lamp ? 1 : 0, on('eyes') ? 1.25 : 0, f), line: up.barb ? .58 : 1, range: up.bands ? 1.4 : 1 };
+}

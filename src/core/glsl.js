@@ -7,7 +7,7 @@ uniform float uTime; uniform vec3 uCamPos; uniform vec3 uSunDir; uniform vec3 uS
 uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uGlow; uniform vec3 uCloudLit; uniform vec3 uCloudShade; uniform float uNight;
 uniform sampler2D uHeightTex; uniform sampler2D uSurfTex; uniform sampler2D uSplatTex; uniform sampler2D uNoise; uniform sampler2D uLace;
 uniform sampler2D uWaveA; uniform sampler2D uWaveB; uniform sampler2D uCaustic; uniform sampler2D uCloudPano;
-uniform vec4 uSwell[${WAVES}]; uniform float uUnder; uniform vec3 uWaterDeep; uniform vec3 uWaterShallow; uniform float uFogAmt; uniform vec4 uWind; uniform vec3 uPlayer; uniform vec2 uRes;
+uniform vec4 uSwell[${WAVES}]; uniform float uUnder; uniform vec3 uWaterDeep; uniform vec3 uWaterShallow; uniform float uFogAmt; uniform vec4 uWind; uniform vec3 uPlayer; uniform vec2 uRes; uniform vec4 uWx;
 `;
 export const GLSL_BASE = /* glsl */`
 float sat(float x){return clamp(x,0.,1.);} vec3 sat3(vec3 x){return clamp(x,vec3(0.),vec3(1.));}
@@ -33,12 +33,15 @@ vec3 skyColor(vec3 d,float disc){
   if(uNight>.01&&d.y>0.){ vec3 g=floor(d*170.); float h=fract(sin(dot(g,vec3(12.9898,78.233,37.719)))*43758.5453); vec3 fr=fract(d*170.)-.5;
     c+=vec3(.75,.85,1.)*step(.9965,h)*smoothstep(.45,.05,length(fr))*uNight*sat(d.y*4.)*(1.+sin(uTime*3.+h*900.)*.35)*1.6; }
   float mu=dot(d,uTrueSun);
-  c+=uSunColor*disc*(smoothstep(.99955,.99985,mu)*18.+pow(sat(mu),900.)*1.2)*step(-.03,uTrueSun.y);
+  c+=uSunColor*disc*(smoothstep(.99955,.99985,mu)*18.+pow(sat(mu),900.)*1.2)*step(-.03,uTrueSun.y)*(1.-uWx.x);
   if(uNight>.01){ float mm=dot(d,uSunDir); c+=vec3(.9,.95,1.1)*disc*uNight*(smoothstep(.9993,.9995,mm)*2.2+pow(sat(mm),350.)*.18); }
   vec4 cl=cloudAt(d); if(d.y>-.01) c=mix(c,cloudLight(cl,d),cl.a*smoothstep(-.005,.012,d.y));
+  if(uWx.x>.01){ // a lid of rolling storm cloud
+    vec2 q=d.xz/(max(d.y,0.)+.16); float n=textureLod(uNoise,q*.055+uTime*vec2(.0021,.0013),1.).r,n2=textureLod(uNoise,q*.16-uTime*vec2(.0012,.0034),0.).r; float k=smoothstep(.22,.78,n*.68+n2*.32);
+    vec3 s=mix(uZenith*.55+uHorizon*.10,uHorizon*.92+uZenith*.12,k*.75+.25*exp(-max(d.y,0.)*5.)); s+=vec3(.55,.62,.80)*uWx.z*(.35+k); c=mix(c,s,sat(uWx.x*1.25)*(.80+.17*smoothstep(.0,.2,d.y))); }
   return c;
 }
-vec3 hazeColor(vec3 rd){ vec3 d=normalize(vec3(rd.x,abs(rd.y)*.35+.035,rd.z)); return skyBase(d); }
+vec3 hazeColor(vec3 rd){ vec3 d=normalize(vec3(rd.x,abs(rd.y)*.35+.035,rd.z)); vec3 c=skyBase(d); return uWx.x>.01?mix(c,uHorizon*.67+uZenith*.25+vec3(.30,.34,.44)*uWx.z,sat(uWx.x*1.25)*.96):c; }
 vec3 airFog(vec3 col,vec3 wp){
   vec3 v=wp-uCamPos; float dist=length(v); vec3 rd=v/max(dist,1e-3);
   float h=exp(-max(min(uCamPos.y,wp.y),0.)*.012); float f=1.-exp(-pow(dist*.00040*uFogAmt,1.18)*(.35+.65*h));

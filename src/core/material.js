@@ -101,7 +101,7 @@ ${albedo}
 float dep=max(-vWP.y,0.);
 if(gUnder>0.){ vec3 T=exp(-ABS_DOWN*dep*1.15); float ca=causticAt(vWP,0.); float face=sat(gN.y*.75+.45); vec3 cs=T*(.42+ca*1.55*mix(.35,1.,face)); gSun=mix(gSun,cs,gUnder); gAmb=mix(gAmb,(exp(-ABS_DOWN*dep*.75)*vec3(.80,1.0,1.03))*(.88+.35*sat(gN.y)),gUnder); }
 if(gUnder<1.){ // damp line where the sea has just been, giving way to the light under water
-  float wetl=smoothstep(.75,.12,vWP.y)*(1.-gUnder); diffuseColor.rgb*=mix(1.,.72,wetl); roughnessFactor=mix(roughnessFactor,roughnessFactor*.55,wetl); }
+  float wetl=max(smoothstep(.75,.12,vWP.y),uWx.x*.62*sat(gN.y*1.4))*(1.-gUnder); diffuseColor.rgb*=mix(1.,.72,wetl); roughnessFactor=mix(roughnessFactor,roughnessFactor*.55,wetl); }
 normal=normalize((viewMatrix*vec4(gN,0.)).xyz);`)
       .replace('#include <lights_fragment_begin>', FRAG_LIGHTS)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>

@@ -16,6 +16,7 @@ export const slopeAt = (x, z) => 1 - normalAt(x, z, _n).y; const _n = new THREE.
 
 export const POOL = { x: -34, z: -2, y: 8.2, r: 9.5, lip: 46 };
 export const GROTTO = { x: -214, z: 74 };
+export const LEDGE = { x: -250, z: 254, y: -28 };   // a shelf cut into the outer slope, far down
 export const marks = {};     // named places, filled once the ground exists
 const spine = [[-128, -88, 62], [-84, -112, 108], [-30, -104, 150], [22, -112, 132], [70, -88, 104], [116, -62, 58]];
 function mountain(x, z) {
@@ -69,6 +70,7 @@ export function buildHeights() {
       const gd = Math.hypot(x - GROTTO.x, z - GROTTO.z); h = lerp(h, Math.min(h, -12.5 + n2(x * 0.07, z * 0.07)), smooth(44, 26, gd));
       h += 0.22 * n2(x * 0.16, z * 0.16) * smooth(2, 12, s) + 0.07 * n2(x * 0.4, z * 0.4) * smooth(4, 12, s);
     }
+    { const l = Math.hypot(x - LEDGE.x, z - LEDGE.z) + n2(x * 0.09, z * 0.09) * 3; if (l < 22) h = lerp(h, LEDGE.y + 0.4 * n2(x * 0.16, z * 0.16), smooth(21, 12, l)); }
     h = lerp(h, -52, smooth(380, 428, r)); heights[k] = h;
     expo[k] = lerp(0.13, 1, smooth(-26, 26, rd)) * smooth(0.0, 2.2, -h) * (s > 0 ? 1 : 0);
   }
@@ -121,6 +123,7 @@ export function placeMarks() {
   const s = scan(1.42, (x, z, h) => h < 1.5, 90); marks.camp = { x: s.x, y: s.y, z: s.z }; clearing(s.x, s.z, 7);
   const w = scan(1.62, (x, z, h) => h < 0.75, 90); marks.wake = { x: w.x, y: w.y, z: w.z };
   const t = scan(1.88, (x, z, h) => reefAt(x, z) > 50 && h < -13, 180); marks.tail = { x: t.x, y: t.y, z: t.z };
+  const k = scan(.9, (x, z, h) => reefAt(x, z) > 66 && h < -21, 180); marks.cutter = { x: k.x, y: k.y, z: k.z }; marks.ledge = { x: LEDGE.x, y: heightAt(LEDGE.x, LEDGE.z), z: LEDGE.z }; marks.beacon = { x: -154, y: heightAt(-154, -41), z: -41 }; clearing(-150, -39, 13, .25);
   let best = [0, 0, -1]; for (let x = -40; x < 60; x += 2) for (let z = -120; z < -60; z += 2) { const h = heightAt(x, z); if (h > best[2]) best = [x, z, h]; }
   let look = null; for (let r = 20; r < 90 && !look; r += 1) for (let a = 0.7; a < 2.4; a += .05) { const x = 60 + Math.cos(a) * r, z = -50 + Math.sin(a) * r; if (heightAt(x, z) > 11 && heightAt(x, z) < 24 && slopeAt(x, z) < .05) { look = { x, y: heightAt(x, z), z }; break; } } marks.lookout = look || { x: 50, y: heightAt(50, 10), z: 10 }; clearing(marks.lookout.x, marks.lookout.z, 27, .12); clearing(marks.lookout.x + 5, marks.lookout.z + 20, 20, 0);
 }

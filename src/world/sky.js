@@ -16,7 +16,7 @@ function noise3D() { // puffy cells for cloud edges, tiling
   for (let z = 0; z < S; z++) for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { let v = 0, w = .6; for (const [c, a] of oct) { const px = x / S * c, py = y / S * c, pz = z / S * c, ix = px | 0, iy = py | 0, iz = pz | 0; let m = 9; for (let dz = -1; dz < 2; dz++) for (let dy = -1; dy < 2; dy++) for (let dx = -1; dx < 2; dx++) { const q = (((iz + dz + c) % c) * c + ((iy + dy + c) % c)) * c + ((ix + dx + c) % c); const ex = ix + dx + a[q * 3] - px, ey = iy + dy + a[q * 3 + 1] - py, ez = iz + dz + a[q * 3 + 2] - pz, l = ex * ex + ey * ey + ez * ez; if (l < m) m = l; } v += (1 - Math.min(Math.sqrt(m), 1)) * w; w *= .5; } d[k++] = clamp(v / 1.05) * 255; }
   const t = new THREE.Data3DTexture(d, S, S, S); t.format = THREE.RedFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t;
 }
-const NC = 30, NP = 9;
+const NC = 30, NP = 9, _g = new THREE.Color();
 export class Sky {
   constructor(renderer, scene) {
     this.r = renderer; this.scene = scene; this.hour = 9.4; this.W = 1536; this.H = 640;
@@ -60,6 +60,9 @@ void main(){ float a=(vUv.x-.5)*6.2831853; float sy=vUv.y*vUv.y; float ch=sqrt(m
     const dim = y > -0.06 ? smooth(-0.06, 0.03, y) : smooth(-0.06, -0.14, y) * 0.55; this.sun.color.setRGB(...sc); this.sun.intensity = si * dim; U.uSunColor.value.setRGB(sc[0] * si * dim * .42, sc[1] * si * dim * .42, sc[2] * si * dim * .42);
     this.hemi.color.setRGB(lerp(A[5][0], B[5][0], t), lerp(A[5][1], B[5][1], t), lerp(A[5][2], B[5][2], t)); this.hemi.groundColor.setRGB(lerp(A[6][0], B[6][0], t), lerp(A[6][1], B[6][1], t), lerp(A[6][2], B[6][2], t)); this.hemi.intensity = lerp(A[7], B[7], t) * 1.25;
     U.uCloudLit.value.setRGB(sc[0], sc[1], sc[2]).multiplyScalar(lerp(1.0, .10, n) * clamp(si / 3.2, .2, 1) * 1.12); U.uCloudShade.value.copy(U.uZenith.value).multiplyScalar(.55).add(new THREE.Color(U.uHorizon.value.r * .42, U.uHorizon.value.g * .40, U.uHorizon.value.b * .42)); this.day = 1 - n;
+    const w = U.uWx.value.x, fl = U.uWx.value.z; if (w > 0) { // a storm drains the colour and hides the sun
+      const g = (u, a, b, d) => { const v = u.value, l = (v.r * .3 + v.g * .5 + v.b * .2) * d; v.setRGB(lerp(v.r, l * a, w), lerp(v.g, l * b, w), lerp(v.b, l * 1.16, w)); }; g(U.uHorizon, .80, .96, .62); g(U.uZenith, .82, .96, .80); U.uGlow.value.multiplyScalar(1 - w * .92); this.sun.intensity *= 1 - w * .94; U.uSunColor.value.multiplyScalar(1 - w * .66); U.uCloudLit.value.multiplyScalar(1 - w * .7); this.hemi.color.lerp(_g.setRGB(.60, .70, .80), w * .6 * (1 - n)); this.hemi.intensity *= 1 + w * .12 * (1 - n); if (fl > 0) { this.hemi.intensity += fl * 1.6; } }
+    U.uFogAmt.value = 1 + w * 2.6;
   }
   fine() { return quality.lite ? 1024 : quality.level > 1 ? 3072 : 2048; }
   bakeAll() { this.cloud.u.uS.value.copy(U.uSunDir.value); this.drift(U.uTime.value); this.cloud.render(this.r, this.front); this.fade.u.a.value = this.fade.u.b.value = this.front.texture; this.fade.render(this.r, this.shown); this.r.setRenderTarget(null); this.k = 1; this.row = 0; }

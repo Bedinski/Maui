@@ -36,6 +36,14 @@ Play on a phone or tablet with your thumbs, or on a computer with a mouse and ke
 
 It works both ways up, and best sideways. For full screen on an iPhone: Share, then Add to Home Screen. Graphics adjust themselves to the phone; you can also set them in the pause menu.
 
+## What there is to do
+
+- Cook dishes at the campfire. Each one gives a perk for a while, such as longer breath or faster swimming.
+- Spend pearls on lasting upgrades: lungs, weight belt, dive lamp, barbed tip and double bands.
+- Build a radio and follow Ada's story to the smugglers' boat and the false light.
+- Fill the reef book. Finished pages unlock a recipe, camp pieces and pearls.
+- Watch the sky and sea: storms, shining water, bait balls and a passing whale. Storms wash things ashore.
+
 ## Run it yourself
 
 ```

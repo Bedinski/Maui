@@ -100,6 +100,8 @@ void main(){
   vec4 ra=rippleA(vP),rb=rippleB(vP); sl+=ra.yz*rip*mix(.75,1.15,gust)*mix(1.,.55,farK); sl+=(rot2(-.61)*rb.yz)*rip*mix(.35,1.15,gust)*smoothstep(160.,12.,dist);
   vec3 s0=vec3(0.); if(t.g<47.||(t.a<89.&&t.b>.02)){ s0=surf(vP,t); if(s0.x>.002){ float e=.35+dist*.003; vec4 tx=terr(vP+vec2(e,0.)),tz=terr(vP+vec2(0.,e)); vec3 sx=surf(vP+vec2(e,0.),tx),sz=surf(vP+vec2(0.,e),tz); sl+=clamp(vec2(sx.x-s0.x,sz.x-s0.x)/e,-1.6,1.6); } }
   float wk=0.; if(uWakeOn>.5) for(int i=0;i<8;i++){ vec4 w=uWake[i]; float age=uTime-w.z; if(age<0.||age>5.) continue; vec2 dv=vP-w.xy; float r=length(dv),R=age*1.5+.15; float a=w.w*exp(-age*1.1)*exp(-pow((r-R)/(.22+age*.16),2.)); sl+=dv/max(r,.01)*a*cos((r-R)*9.)*1.1; wk+=a*.5+w.w*exp(-r*r*2.2)*exp(-age*1.5)*.7; }
+  if(uWx.x>.05&&dist<34.){ // rain pocks the surface
+   for(int i=0;i<2;i++){ vec2 g=vP*(i==0?2.3:3.7)+float(i)*7.3; vec2 id=floor(g),f=fract(g)-.5; float h=hash12(id),t0=fract(uTime*(1.1+h*.5)+h*9.); vec2 c=f-(vec2(hash12(id+3.7),hash12(id+9.1))-.5)*.5; float r=length(c),R=t0*.42; sl+=c/max(r,.02)*cos((r-R)*46.)*exp(-pow((r-R)*17.,2.))*(1.-t0)*step(h,uWx.x)*.55*smoothstep(34.,10.,dist); } }
   vec3 N=normalize(vec3(-sl.x,1.,-sl.y)); vec2 scr=gl_FragCoord.xy/uRes; float sun=dot(uSunColor,vec3(.33));
   if(!gl_FrontFacing){ // ---- looking up at the surface from below ----
     vec3 n=-N; vec3 rd=-V; float ci=sat(dot(-rd,n)); vec3 rf=refract(rd,n,1.333); float camD=max(-uCamPos.y,0.);
@@ -109,7 +111,8 @@ void main(){
     if(F<1.){ vec3 sky=skyColor(normalize(rf),.55)*vec3(.82,1.02,1.04)*1.15; col=mix(sky,mirror,F); ew=(1.-F); }
     float edge=smoothstep(.0,.10,abs(ci-.66)); col+=uWaterShallow*sun*(1.-edge)*.25; col+=uSunColor*pow(sat(dot(normalize(rf+1e-4),uTrueSun)),60.)*ew*1.6;
     vec4 lu=texture2D(uLace,vP*.021+vec2(0.,uTime*.002)); float fm=smoothstep(0.,.22,s0.z)*(.18+.40*sat(s0.z)+(lu.g-.5)*.9)+wk*.7; fm=max(fm,0.); float lc=texture2D(uLace,vP*.19).r; col=mix(col,vec3(.62,.86,.90)*sun*1.1,smoothstep(1.-fm,1.25-fm*.6,lc+.15)*.75);
-    gl_FragColor=vec4(col,0.); return; } // alpha 0 marks a sea pixel for the ink pass
+      if(uWx.y>.01) col+=vec3(.03,.62,1.1)*uWx.y*(wk*1.6+smoothstep(1.-fm,1.25-fm*.6,lc+.15)*.8);
+    gl_FragColor=vec4(col,0.); return; } // alpha 0 // alpha 0 marks a sea pixel for the ink pass
   if(dot(N,V)<.02) N=normalize(N+V*(.04-dot(N,V)));
   float nv=sat(dot(N,V));
   // what is under the surface
@@ -138,6 +141,8 @@ void main(){
   vec2 fuv=vW.xz+N.xz*.6; float lc=texture2D(uLace,fuv*.115+vec2(uTime*.006,0.)).r*.62+texture2D(uLace,rot2(.7)*fuv*.31-vec2(0.,uTime*.01)).r*.5; float fs=sat(foam); float m=smoothstep(1.-fs,1.-fs*.55+.10,lc+fs*.32); float soft=smoothstep(.15,1.,fs)*mix(.35,.16,seen);
   vec2 lq=fuv*.21+vec2(uTime*.006,-uTime*.004), ld=normalize(uSunDir.xz+vec2(1e-4))*.021; vec4 l0=texture2D(uLace,lq),l1=texture2D(uLace,lq+ld); float relief=sat(.5+((l0.g-l1.g)*1.6+(l0.a-l1.a))*3.); // lumps, lit from the side of the sun
   vec3 fc=mix(uHorizon*.55+uZenith*.18,uSunColor*.72+uHorizon*.32,smoothstep(.0,.8,dot(N,uSunDir)*.8+lc*.35)); fc*=mix(mix(vec3(.60,.80,.86),vec3(.46,.72,.80),fresh),vec3(1.05),relief); fc=mix(mix(col,fc,.55),fc,smoothstep(.1,.75,m)); col=mix(col,fc,sat(m*.92+soft));
+  if(uWx.y>.01){ // living light: breaking water and anything that stirs it shines blue
+   float st=max(m*sat(seen*1.2+wk*1.5+edge*.5+max(wash,0.)*.35),wk*.8)+smoothstep(.62,.95,lc)*smoothstep(.55,.8,big)*.10; col+=vec3(.02,.46,1.)*uWx.y*st*1.5+vec3(.1,.75,.85)*uWx.y*st*st*1.3; }
   col=mix(col,bed,smoothstep(.09,.0,thick)*smoothstep(60.,10.,dist));
   gl_FragColor=vec4(airFog(col,vW),0.);
 }` });
