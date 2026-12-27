@@ -10,8 +10,10 @@ import { DISHES, FOODS, PERKS, PERK_TIME, PERK_MAX, UPGRADES, COMFORT, GROUP, gr
 import { happening, tideline, stormy } from './weather.js';
 import { PAGES, count, found } from './book.js';
 import { LINES, WHO, call } from './story.js';
+import { freshFolk } from './folk.js';
+import { CAST } from './cast.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), RAW = Object.keys(GROUP), NEWS = { storm: 'A storm is blowing in', ball: 'Gulls are gathering over the reef', glow: 'The sea is shining tonight', whale: 'A whale is passing outside the reef' };
-export const fresh = () => ({ up: { lungs: 0, belt: 0, lamp: 0, barb: 0, bands: 0 }, perks: [], rest: 0, book: {}, pages: {}, heard: {}, wash: { day: 0, got: [] }, told: {} });
+export const fresh = () => ({ up: { lungs: 0, belt: 0, lamp: 0, barb: 0, bands: 0, knife: 0, flame: 0 }, folk: freshFolk(), perks: [], rest: 0, book: {}, pages: {}, heard: {}, wash: { day: 0, got: [] }, told: {} });
 export const raw = I => RAW.reduce((n, k) => n + (I[k] || 0), 0), grillable = I => raw(I) - (I.lobster || 0);
 // Everything past the first camp: cooking, pearls, the reef book, the radio, and what each day brings.
 export class Deeper {
@@ -34,7 +36,7 @@ export class Deeper {
   // ---- voices ----
   speak(who, lines, wait = 0) { lines.forEach((t, i) => this.say.push({ who, t, wait: i ? 0 : wait })); }
   tell(id, wait = 0) { this.g.heard[id] = 1; this.speak(WHO[id] || 'Ada', LINES[id], wait); }
-  voices(dt) { const s = this.say[0], ui = this.g.ui; if (this.sayT > 0) { this.sayT -= dt; if (this.sayT <= 0) { this.say.shift(); if (!this.say.length) ui.voice(null); } return; } if (!s) return; if (s.wait > 0) { s.wait -= dt; return; } ui.voice(s.who, s.t); if (s.who === 'Ada') this.g.audio.play('voice', s.t.length); this.sayT = 1.5 + s.t.length * .058; }
+  voices(dt) { const s = this.say[0], ui = this.g.ui; if (this.sayT > 0) { this.sayT -= dt; if (this.sayT <= 0) { this.say.shift(); if (!this.say.length) ui.voice(null); } return; } if (!s) return; if (s.wait > 0) { s.wait -= dt; return; } ui.voice(s.who, s.t); if (s.who === 'Ada') this.g.audio.play('voice', s.t.length); else { const c = Object.values(CAST).find(c => c.n === s.who); if (c) this.g.audio.play('talk', [c.pitch, s.t.length]); } this.sayT = 1.5 + s.t.length * .058; }
   hush() { this.say = []; this.sayT = 0; this.g.ui.voice(null); }
   radio() { const g = this.g, [id, txt] = call(g), first = !g.heard[id]; g.heard.radio = 1; g.audio.play('static'); if (first) { g.heard[id] = 1; this.g.audio.play('goal'); } return { txt: first || id === 'call' ? LINES[id] : [txt], first }; }
   // ---- food ----
@@ -46,7 +48,7 @@ export class Deeper {
   buy(k) { const g = this.g, u = UPGRADES.find(q => q.k === k), l = g.up[k], c = u?.p[l]; if (c === undefined || (g.inv.pearl || 0) < c) return g.audio.play('deny'); g.inv.pearl -= c; g.up[k]++; g.audio.play('new'); g.input.rumble(.3, 100); g.save(); g.openPack(); }
   comfort() { const g = this.g, s = g.built.filter(b => b.k === 'shelter'); return new Set(g.built.filter(b => COMFORT.includes(b.k) && s.some(q => Math.hypot(q.x - b.x, q.z - b.z) < 28)).map(b => b.k)).size; }
   caught(f) { // -> portions and what to say about them
-    const g = this.g, n = clamp(Math.round(f.kg * .8 + .6), 1, 7) + (f.clean ? 1 : 0); g.inv[groupOf(f.k)] = (g.inv[groupOf(f.k)] || 0) + n; if (f.legend) { g.once('leg_' + f.legend); this.note(f.legend, true); } f.clean = false; return n;
+    const g = this.g, n = clamp(Math.round(f.kg * .8 + .6), 1, 7) + (f.clean ? 1 : 0) + (g.up.knife || 0); g.inv[groupOf(f.k)] = (g.inv[groupOf(f.k)] || 0) + n; if (f.legend) { g.once('leg_' + f.legend); this.note(f.legend, true); } if (f.legend || f.prize) g.crew.landed(f); f.clean = false; return n;
   }
   // ---- the reef book ----
   note(k, quiet) { const g = this.g; if (g.book[k]) return; g.book[k] = 1; const p = PAGES.find(p => p.list.some(e => e[0] === k)), e = p?.list.find(e => e[0] === k); if (e && !quiet) { g.ui.card(e[1], `${p.n}, ${count(g, p)} of ${p.list.length}`, 'New in your reef book'); g.audio.play('new'); } }
@@ -71,6 +73,6 @@ export class Deeper {
   slept(full) { const g = this.g; this.weather.jump(); if (!full) return 'Saved'; g.perks = []; const n = this.comfort(); if (n >= 3) { g.rest = g.day; return 'Well rested. You hold your breath longer today'; } return n ? `Saved. Camp comfort ${n} of 3` : 'Saved'; }
   grab(c, P) { for (const l of this.visitors.lobsters) { if (l.gone > 0 || l.out < .5) continue; if (Math.hypot(l.x - c.x, l.z - c.z) < 2 && Math.abs(l.y - c.y) < 2) return { p: V(l.x, l.y + .25, l.z), label: 'Grab the lobster', ok: () => true, act: () => { l.gone = 420; l.out = 0; this.g.give('lobster', 1); this.note('lobster'); this.g.audio.play('pick'); this.g.nod(.3); } }; } return null; }
   clear() { this.hush(); this.lastDay = undefined; this.see = {}; for (const l of this.visitors.lobsters) l.gone = 0; for (const k in this.pool) for (const s of this.pool[k]) for (const m of s) m.visible = false; for (const t of this.washed) t.on = false; this.weather.reset(); this.g.bottles = 0; }
-  old() { const I = this.g.inv; if (I.fish) { I.small = (I.small || 0) + I.fish; delete I.fish; } this.g.pages ||= {}; } // saves from before the fish were told apart
+  old() { const I = this.g.inv; if (I.fish) { I.small = (I.small || 0) + I.fish; delete I.fish; } this.g.pages ||= {}; this.g.up = { ...fresh().up, ...this.g.up }; } // saves from before the fish were told apart
 }
 export const isFood = k => k in FOODS || RAW.includes(k), foodOf = k => FOODS[RAW.includes(k) ? 'fish' : k];

@@ -34,6 +34,8 @@ Play on a phone or tablet with your thumbs, or on a computer with a mouse and ke
 | Arrow | Jump, dive, come up for air |
 | Spear | Hold, drag to aim, let go to throw. Hold to reel in |
 
+At the grill, hold **E** (or the gold hand) and let go when it is golden.
+
 It works both ways up, and best sideways. For full screen on an iPhone: Share, then Add to Home Screen. Graphics adjust themselves to the phone; you can also set them in the pause menu.
 
 To save battery, phones draw 30 pictures a second. For 60, choose Smoothest next to Motion in the pause menu.
@@ -42,8 +44,13 @@ To save battery, phones draw 30 pictures a second. For 60, choose Smoothest next
 
 - Cook dishes at the campfire. Each one gives a perk for a while, such as longer breath or faster swimming.
 - Spend pearls on lasting upgrades: lungs, weight belt, dive lamp, barbed tip and double bands.
+- Find the other survivors of Flight 214. Look for smoke, footprints, a flash of light and a note in a bottle.
+- Build a kitchen and serve dinner at dusk. Everybody wakes up wishing for something, so you know what to catch. They pay with what they find, and there is no money.
+- Win hearts for new recipes, camp pieces and tips. Swap things you have for things you need.
+- Set crab pots, keep a fish pond and take a small boat out to the far reef.
 - Build a radio and follow Ada's story to the smugglers' boat and the false light.
 - Fill the reef book. Finished pages unlock a recipe, camp pieces and pearls.
+- Get everyone home. Or stay, and Ada brings guests by boat to your beach restaurant.
 - Watch the sky and sea: storms, shining water, bait balls and a passing whale. Storms wash things ashore.
 
 ## Run it yourself

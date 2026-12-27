@@ -25,6 +25,10 @@ import { Game } from './game/game.js';
 import { RECIPES } from './game/items.js';
 import { Weather } from './game/weather.js';
 import { Deeper } from './game/deeper.js';
+import { Folk } from './game/folk.js';
+import { Dinner } from './game/dinner.js';
+import { Skiff } from './game/skiff.js';
+import { buildPeople } from './world/people.js';
 import { buildPlaces } from './world/places.js';
 import { buildVisitors } from './world/visitors.js';
 
@@ -38,7 +42,7 @@ async function boot() {
   buildHeights(); placeMarks(); lap('heights'); await breathe(); const T = bakeTextures(r); U.uNoise.value = T.noise; U.uLace.value = T.lace; U.uGrad.value = T.grad; readNoise(r, T.noise);
   const ocean = new Ocean(r, scene), sky = new Sky(r, scene), ground = new Ground(scene), pipe = new Pipeline(r, scene, cam); lap('core'); await breathe(); buildRocks(scene); lap('rocks'); await breathe(); const plants = new Plants(scene); lap('plants'); await breathe(); const life = new SeaLife(scene), fx = new FX(scene), input = new Input(canvas, touch), player = new Player(scene, cam, fx, ocean), audio = new Audio(); player.life = life; ui.buildMap(); lap('life');
   const [reef, wreck, extras, kit] = await Promise.all([buildReef(scene), buildWreck(scene), buildExtras(scene, fx), campKit(), player.load(), life.ready]); lap('models');
-  player.solids = [...plants.trunks.map(t => ({ ...t, y: 0 })), ...reef.solids, ...wreck.solids, ...extras.solids]; const game = new Game({ scene, cam, player, life, fx, ocean, sky, ui, audio, input, pipe, plants, reef, extras, wreck, kit }); await game.build(); const weather = new Weather(game), places = await buildPlaces(scene, player.solids), visitors = buildVisitors(scene, fx, reef.clear); game.deep = new Deeper(game, places, visitors, weather); lap('game');
+  player.solids = [...plants.trunks.map(t => ({ ...t, y: 0 })), ...reef.solids, ...wreck.solids, ...extras.solids]; const game = new Game({ scene, cam, player, life, fx, ocean, sky, ui, audio, input, pipe, plants, reef, extras, wreck, kit }); await game.build(); const weather = new Weather(game), places = await buildPlaces(scene, player.solids), visitors = buildVisitors(scene, fx, reef.clear); game.deep = new Deeper(game, places, visitors, weather); const people = buildPeople(scene, player.body.plain, player.body.clips); game.crew = new Folk(game, people); game.dinner = new Dinner(game, game.crew); game.skiff = new Skiff(game); lap('game');
   // ---- picture size and quality ----
   const lite = quality.lite, GFX = lite ? 'castaway-reef-1-gfx' : 'castaway-reef-1-gfx-pc', Q = lite ? [[1, 1.25], [0, .8], [1, 1.1], [1, 1.6]] : [[2, 1, 8.3], [0, .5, 1.4], [1, 1, 3.7], [2, 1, 8.3]], STEP = lite ? [[1, 1.6], [1, 1.3], [1, 1.05], [0, 1.05], [0, .85], [0, .7]] : [[2, 1, 8.3], [2, .8, 4.6], [1, .8, 3.7], [1, .62, 2.6], [0, .55, 1.9], [0, .42, 1.2]]; // phones: detail, sharpness. PC: detail, share of the screen's pixels, and the most it may draw (millions), so a 4K screen is no heavier than the chip can take
   const pc = ([, share, most]) => { const d = devicePixelRatio || 1; return d * Math.sqrt(Math.min(share, most * 1e6 / (innerWidth * innerHeight * d * d))); }, first = lite ? 2 : Math.max(0, STEP.findIndex(s => (pc(s) ** 2) * innerWidth * innerHeight < 3.8e6)); let step = clamp(+(store.get(GFX) ?? first) || 0, 0, STEP.length - 1); if (step > first) step--; /* a warm phone ends the day on a plain picture: give the next session a step back, or it would only ever get worse */ if (lite && !game.S.fps) step = Math.max(step, 1);
@@ -67,17 +71,17 @@ async function boot() {
   sky.bakeAll(); game.fade = 0; game.toTitle();
   // water and see-through things get their own scenes; everything that never moves stops being recalculated
   for (const o of [...scene.children]) if (o.layers.mask > 1) { (o.layers.mask === 2 ? pipe.sea : pipe.late).add(o); o.layers.set(0); }
-  const moves = new Set([player.body.root, player.body.spear, player.line, game.boat, visitors.whale, ...visitors.octo.map(o => o.m), ...life.mantas.map(m => m.o), ...life.turtles.map(t => t.o)]); for (const o of scene.children) if ((o.isMesh || o.isGroup) && !moves.has(o)) o.traverse(c => { c.updateMatrix(); c.matrixAutoUpdate = false; });
+  const moves = new Set([player.body.root, player.body.spear, player.line, game.boat, people.group, game.dinner.tray, ...game.dinner.plates, visitors.whale, ...visitors.octo.map(o => o.m), ...life.mantas.map(m => m.o), ...life.turtles.map(t => t.o)]); for (const o of scene.children) if ((o.isMesh || o.isGroup) && !moves.has(o)) o.traverse(c => { c.updateMatrix(); c.matrixAutoUpdate = false; });
   // one shadow material per kind of object, so none of them has to switch shaders halfway through a frame
   const dm = {}, shadeWith = o => { if (o.isMesh && o.castShadow && !o.customDepthMaterial && !o.material.alphaTest) o.customDepthMaterial = dm[(o.isInstancedMesh ? 'i' : o.isSkinnedMesh ? 's' : 'm') + o.material.side] ||= new THREE.MeshDepthMaterial(); }; for (const t of life.turtles) scene.add(t.o); scene.traverse(shadeWith);
   await warm(); lap('compile'); ui.ready(); if (DEV || location.hash === '#debug') { Object.assign(G, { RECIPES, places, visitors, weather, deep: game.deep, THREE, U, r, scene, cam, ocean, sky, ground, pipe, plants, life, reef, extras, wreck, kit, fx, player, input, ui, audio, game, marks, tm, heightAt, waterHeight, frame, think, draw, none, size, tune, touch, quality, step: () => step, get ms() { return ms; } }); const D = await import('./debug.js'); D.install(G, canvas); G.quick = () => D.quick(G); G.until = (f, m, s) => D.until(G, f, m, s); window.G = G; }
   // Prepare every material, shape and picture now, including things that only show up later (building outlines,
   // the spear and its line, gear, camp pieces, shadows of all of them), so no action has to wait for them.
   async function warm() {
-    const extra = new THREE.Group(); for (const k in kit) { const a = kit[k](), b = kit[k](); b.traverse(m => { if (m.isMesh) { m.material = game.ghost; m.castShadow = false; m.customDepthMaterial = undefined; } }); extra.add(a, b); } scene.add(extra); think(1 / 60, none); game.toTitle(); look(cam); for (const t of life.turtles) scene.add(t.o);
+    const extra = new THREE.Group(); for (const k in kit) { const a = kit[k](), b = kit[k](); b.traverse(m => { if (m.isMesh) { m.material = game.ghost; m.castShadow = false; m.customDepthMaterial = undefined; } }); extra.add(a, b); } scene.add(extra); think(1 / 60, none); game.toTitle(); for (const k in people.all) people.show(people.all[k], true); look(cam); for (const t of life.turtles) scene.add(t.o);
     const undo = []; for (const s of [scene, pipe.sea, pipe.late]) s.traverse(o => { undo.push([o, o.visible, o.frustumCulled, o.layers.mask, o.isInstancedMesh ? o.count : 0]); o.visible = true; o.frustumCulled = false; o.layers.set(0); if (o.isInstancedMesh) o.count = Math.max(1, o.count); });
     r.setRenderTarget(pipe.a); for (const s of [scene, pipe.sea, pipe.late]) await r.compileAsync(s, cam).catch(() => { });
-    pipe.frame = 0; pipe.render(ocean, sky.sun, waterHeight(cam.position.x, cam.position.z)); pipe.frame = 0; for (const [o, v, f, l, n] of undo) { o.visible = v; o.frustumCulled = f; o.layers.mask = l; if (o.isInstancedMesh) o.count = n; } extra.removeFromParent();
+    pipe.frame = 0; pipe.render(ocean, sky.sun, waterHeight(cam.position.x, cam.position.z)); pipe.frame = 0; for (const [o, v, f, l, n] of undo) { o.visible = v; o.frustumCulled = f; o.layers.mask = l; if (o.isInstancedMesh) o.count = n; } extra.removeFromParent(); for (const k in people.all) people.show(people.all[k], false);
   }
   // the clock. Behind a menu nothing moves, so the picture is only repainted now and then; a phone laid aside with the game open slows right down
   let last = performance.now(), still = 0, shown = '', touched = last; for (const k of ['pointerdown', 'pointermove', 'keydown']) addEventListener(k, () => { touched = performance.now(); }, { passive: true, capture: true });
