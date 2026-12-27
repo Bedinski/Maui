@@ -29,9 +29,11 @@ function spectrum(n, tile, lmin, lmax, rms, seed, spread) {
   for (let i = 0; i < n; i++) { const f = (i + r()) / n, L = lmax * Math.pow(lmin / lmax, f); const a = -1.17 + (r() + r() + r() - 1.5) * spread; let kx = Math.round(Math.cos(a) * tile / L), ky = Math.round(Math.sin(a) * tile / L); if (!kx && !ky) kx = 1; const k = Math.hypot(kx, ky) * Math.PI * 2 / tile, A = Math.pow(k, -1.32); e += A * A * .5; w.push([kx, ky, Math.sqrt(9.81 * k + 0.00008 * k * k * k), A, r() * 6.283]); }
   const s = rms / Math.sqrt(e); return w.map(v => { v[3] *= s; return v; });
 }
-const ripple = (waves, tile) => new Pass(`uniform float uTime; void main(){ vec2 p=vUv*6.2831853; float h=0.,ex=0.; vec2 s=vec2(0.); float ph,c;
-${waves.map(w => `ph=dot(p,vec2(${w[0].toFixed(1)},${w[1].toFixed(1)}))-uTime*${w[2].toFixed(4)}+${w[4].toFixed(3)}; c=cos(ph); h+=${w[3].toExponential(4)}*sin(ph); s+=vec2(${(w[0] * Math.PI * 2 / tile * w[3]).toExponential(4)},${(w[1] * Math.PI * 2 / tile * w[3]).toExponential(4)})*c;`).join('\n')}
- gl_FragColor=vec4(h,s,dot(s,s)); }`, { uTime: U.uTime });
+// how far each wave has travelled is reckoned here and wrapped to one turn: after hours of play the graphics chip would lose the small digits
+const phases = w => { const a = Array.from({ length: Math.ceil(w.length / 4) }, () => new THREE.Vector4()); return { a, at: t => { for (let i = 0; i < w.length; i++) a[i >> 2].setComponent(i & 3, (w[i][4] - t * w[i][5]) % (Math.PI * 2)); } }; }, PH = i => `uP[${i >> 2}].${'xyzw'[i & 3]}`;
+const ripple = (waves, tile) => { waves.forEach(w => { w[5] = w[2]; }); const P = phases(waves), pass = new Pass(`uniform vec4 uP[${P.a.length}]; void main(){ vec2 p=vUv*6.2831853; float h=0.,ex=0.; vec2 s=vec2(0.); float ph,c;
+${waves.map((w, i) => `ph=dot(p,vec2(${w[0].toFixed(1)},${w[1].toFixed(1)}))+${PH(i)}; c=cos(ph); h+=${w[3].toExponential(4)}*sin(ph); s+=vec2(${(w[0] * Math.PI * 2 / tile * w[3]).toExponential(4)},${(w[1] * Math.PI * 2 / tile * w[3]).toExponential(4)})*c;`).join('\n')}
+ gl_FragColor=vec4(h,s,dot(s,s)); }`, { uP: { value: P.a } }); pass.at = P.at; return pass; };
 export class Ocean {
   constructor(renderer, scene) {
     this.r = renderer; const o = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8 };
@@ -41,10 +43,10 @@ export class Ocean {
   }
   initCaustics(o) { // real light-bending: a sheet of water bends a grid of rays, bright where they bunch up
     const cs = quality.lite ? 256 : 512; this.C = rt(cs, cs, { ...o, type: THREE.HalfFloatType, format: THREE.RGBAFormat }); U.uCaustic.value = this.C.texture;
-    const T = 11.3, w = spectrum(20, T, .8, 5.2, .062, 21, 3.2), n = quality.lite ? 128 : 210, g = new THREE.PlaneGeometry(1.5, 1.5, n, n);
-    this.cMat = new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime }, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, side: THREE.DoubleSide,
-      vertexShader: `uniform float uTime; varying vec2 a,b; void main(){ vec2 u=position.xy+.5; vec2 p=u*6.2831853,s=vec2(0.); float ph;
-${w.map(v => `ph=dot(p,vec2(${v[0].toFixed(1)},${v[1].toFixed(1)}))-uTime*${(v[2] * .8).toFixed(4)}+${v[4].toFixed(3)}; s+=vec2(${(v[0] * Math.PI * 2 / T * v[3]).toExponential(4)},${(v[1] * Math.PI * 2 / T * v[3]).toExponential(4)})*cos(ph);`).join('\n')}
+    const T = 11.3, w = spectrum(20, T, .8, 5.2, .062, 21, 3.2), n = quality.lite ? 128 : 210, g = new THREE.PlaneGeometry(1.5, 1.5, n, n); w.forEach(v => { v[5] = v[2] * .8; }); this.cP = phases(w);
+    this.cMat = new THREE.ShaderMaterial({ uniforms: { uP: { value: this.cP.a } }, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, side: THREE.DoubleSide,
+      vertexShader: `uniform vec4 uP[${this.cP.a.length}]; varying vec2 a,b; void main(){ vec2 u=position.xy+.5; vec2 p=u*6.2831853,s=vec2(0.); float ph;
+${w.map((v, i) => `ph=dot(p,vec2(${v[0].toFixed(1)},${v[1].toFixed(1)}))+${PH(i)}; s+=vec2(${(v[0] * Math.PI * 2 / T * v[3]).toExponential(4)},${(v[1] * Math.PI * 2 / T * v[3]).toExponential(4)})*cos(ph);`).join('\n')}
  a=u; b=u-s*${(1.15 / T).toFixed(5)}; gl_Position=vec4(b*2.-1.,0.,1.); }`,
       fragmentShader: `varying vec2 a,b; void main(){ float o=length(cross(vec3(dFdx(a),0.),vec3(dFdy(a),0.))),n=length(cross(vec3(dFdx(b),0.),vec3(dFdy(b),0.))); float i=min(o/max(n,1e-9),14.); gl_FragColor=vec4(vec3(i*.62),1.); }` });
     this.cScene = new THREE.Scene(); const m = new THREE.Mesh(g, this.cMat); m.frustumCulled = false; this.cScene.add(m); this.cCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -149,5 +151,6 @@ void main(){
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.layers.set(1); this.mesh.renderOrder = 1; scene.add(this.mesh); this.wi = 0;
   }
   ripple(x, z, a = 1) { const w = this.mat.uniforms.uWake.value[this.wi++ % 8]; w.set(x, z, U.uTime.value, a); }
-  update() { const r = this.r, now = U.uTime.value, u = this.mat.uniforms; this.mesh.geometry = quality.level > 0 ? this.fine : this.plain; let on = 0; for (const w of u.uWake.value) if (now - w.z < 5) on = 1; u.uWakeOn.value = on; this.pA.render(r, this.A); this.pB.render(r, this.B); const c = r.getClearColor(new THREE.Color()), a = r.getClearAlpha(); r.setRenderTarget(this.C); r.setClearColor(0, 0); r.clear(); r.render(this.cScene, this.cCam); r.setRenderTarget(null); r.setClearColor(c, a); }
+  // ease: 0 paints every ripple picture now, 1 takes them in turns, 2 is for when no sea bed is near
+  update(ease = 0) { const r = this.r, n = this.n = (this.n || 0) + 1, big = !ease || n & 1, small = !ease || !(n & 1), light = ease > 1 ? n % 8 === 0 : big, now = U.uTime.value, u = this.mat.uniforms; this.mesh.geometry = quality.level > 0 ? this.fine : this.plain; let on = 0; for (const w of u.uWake.value) if (now - w.z < 5) on = 1; u.uWakeOn.value = on; if (big) { this.pA.at(now); this.pA.render(r, this.A); } if (small) { this.pB.at(now); this.pB.render(r, this.B); } if (!light) return r.setRenderTarget(null); this.cP.at(now); const c = r.getClearColor(this.cc ||= new THREE.Color()), a = r.getClearAlpha(); r.setRenderTarget(this.C); r.setClearColor(0, 0); r.clear(); r.render(this.cScene, this.cCam); r.setRenderTarget(null); r.setClearColor(c, a); }
 }

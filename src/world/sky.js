@@ -19,7 +19,7 @@ function noise3D() { // puffy cells for cloud edges, tiling
 const NC = 30, NP = 9, _g = new THREE.Color();
 export class Sky {
   constructor(renderer, scene) {
-    this.r = renderer; this.scene = scene; this.hour = 9.4; this.W = 1536; this.H = 640;
+    this.r = renderer; this.scene = scene; this.hour = 9.4; this.W = quality.lite ? 1024 : 1536; this.H = quality.lite ? 448 : 640; this.drifts = quality.lite ? 3 : 7;
     const o = { wrapS: THREE.RepeatWrapping }; this.front = rt(this.W, this.H, o); this.back = rt(this.W, this.H, o); this.shown = rt(this.W, this.H, o); U.uCloudPano.value = this.shown.texture;
     this.heap(); this.cloud = new Pass(`precision highp sampler3D; uniform sampler3D tN; uniform vec3 uS; uniform vec4 uC[${NC}]; uniform sampler2D uP; uniform float uF[${NC}];
 float smn(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
@@ -39,7 +39,7 @@ void main(){ float a=(vUv.x-.5)*6.2831853; float sy=vUv.y*vUv.y; float ch=sqrt(m
   acc.rgb+=T*al*vec3(L,G,hz); T*=1.-al; if(T<.02) break; }
  float al=1.-T; gl_FragColor=vec4(acc.rgb/max(al,1e-4),al); }`, { tN: { value: noise3D() }, uS: { value: new THREE.Vector3() }, uC: { value: this.C }, uP: { value: this.P }, uF: { value: this.F } });
     this.fade = new Pass('uniform sampler2D a,b; uniform float k; void main(){ gl_FragColor=mix(texture2D(a,vUv),texture2D(b,vUv),k); }', { a: { value: null }, b: { value: null }, k: { value: 0 } });
-    this.row = 0; this.k = 1;
+    this.row = 0; this.k = 1; this.rest = 0; this.turn = 0;
     const dome = new THREE.Mesh(new THREE.SphereGeometry(8000, 48, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: U, vertexShader: 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); gl_Position=p.xyww*vec4(1.,1.,.999999,1.); }', fragmentShader: GLSL_ALL + 'varying vec3 vD; void main(){ vec3 d=normalize(vD); vec3 c=d.y>-.004?skyColor(normalize(vec3(d.x,max(d.y,0.),d.z)),1.):hazeColor(d); gl_FragColor=vec4(c,1.); }' }));
     dome.frustumCulled = false; dome.renderOrder = 9; scene.add(dome); this.dome = dome;
     this.sun = new THREE.DirectionalLight(0xffffff, 3); const s = this.sun.shadow; this.sun.castShadow = true; s.mapSize.setScalar(this.fine()); const c = s.camera; c.left = -62; c.right = 62; c.top = 62; c.bottom = -62; c.near = 1; c.far = 420; s.bias = -0.0006; s.normalBias = 0.05; s.radius = 1.6; scene.add(this.sun, this.sun.target);
@@ -50,7 +50,7 @@ void main(){ float a=(vUv.x-.5)*6.2831853; float sy=vUv.y*vUv.y; float ch=sqrt(m
     for (let i = 0; i < 11; i++) add((i + r() * .7) / 11 * 6.283, 11500 + r() * 6500, 1500 + r() * r() * 1700, 760 + r() * 250); for (let i = 0; i < 8; i++) add((i + r()) / 8 * 6.283, 21000 + r() * 5000, 1300 + r() * 1100, 760); for (let i = 0; i < 7; i++) add((i + r()) / 7 * 6.283, 5200 + r() * 2800, 420 + r() * 480, 900 + r() * 350); for (let i = 0; i < 4; i++) add((i + r()) / 4 * 6.283, 2300 + r() * 1200, 170 + r() * 160, 950 + r() * 300);
     this.C = L.map(() => new THREE.Vector4()); this.P = new THREE.DataTexture(new Float32Array(NC * NP * 4), NP, NC, THREE.RGBAFormat, THREE.FloatType); /* a small picture, because phones allow few constants */ this.F = new Array(NC).fill(1); this.drift(0);
   }
-  drift(t) { const W = 27000, a = this.list.map(c => { const x = ((c.x + t * 7 + W) % (2 * W) + 2 * W) % (2 * W) - W; return { c, x, d: Math.hypot(x, c.z) }; }).sort((p, q) => p.d - q.d); a.forEach(({ c, x }, i) => { this.C[i].set(x, c.y, c.z, c.R); this.F[i] = clamp((W - Math.abs(x)) / 2500); c.ps.forEach((p, k) => this.P.image.data.set([x + p[0] * c.R, c.y + p[1] * c.R, c.z + p[2] * c.R, p[3] * c.R], (i * NP + k) * 4)); }); this.P.needsUpdate = true; }
+  drift(t) { const W = 27000, a = this.list.map(c => { const x = ((c.x + t * this.drifts + W) % (2 * W) + 2 * W) % (2 * W) - W; return { c, x, d: Math.hypot(x, c.z) }; }).sort((p, q) => p.d - q.d); a.forEach(({ c, x }, i) => { this.C[i].set(x, c.y, c.z, c.R); this.F[i] = clamp((W - Math.abs(x)) / 2500); c.ps.forEach((p, k) => this.P.image.data.set([x + p[0] * c.R, c.y + p[1] * c.R, c.z + p[2] * c.R, p[3] * c.R], (i * NP + k) * 4)); }); this.P.needsUpdate = true; }
   setTime(h) {
     this.hour = (h + 24) % 24; const a = (this.hour - 6) / 12 * Math.PI, el = Math.sin(a) * 0.96, az = Math.cos(a);
     const T = U.uTrueSun.value.set(az * 0.82, el, 0.52 * Math.abs(Math.sin(a)) + 0.26).normalize(); const y = T.y;
@@ -65,11 +65,11 @@ void main(){ float a=(vUv.x-.5)*6.2831853; float sy=vUv.y*vUv.y; float ch=sqrt(m
     U.uFogAmt.value = 1 + w * 2.6;
   }
   fine() { return quality.lite ? 1024 : quality.level > 1 ? 3072 : 2048; }
-  bakeAll() { this.cloud.u.uS.value.copy(U.uSunDir.value); this.drift(U.uTime.value); this.cloud.render(this.r, this.front); this.fade.u.a.value = this.fade.u.b.value = this.front.texture; this.fade.render(this.r, this.shown); this.r.setRenderTarget(null); this.k = 1; this.row = 0; }
-  update(dt, focus, ahead) { // repaint the clouds a strip at a time, then dissolve to the new picture
-    const r = this.r, rows = clamp(Math.round(dt * 300), 1, 5); if (this.k >= 1) { if (this.row === 0) { this.cloud.u.uS.value.copy(U.uSunDir.value); this.drift(U.uTime.value); }
+  bakeAll() { this.cloud.u.uS.value.copy(U.uSunDir.value); this.drift(U.uTime.value); this.cloud.render(this.r, this.front); this.fade.u.a.value = this.fade.u.b.value = this.front.texture; this.fade.render(this.r, this.shown); this.r.setRenderTarget(null); this.k = 1; this.row = 0; this.rest = 5; }
+  update(dt, focus, ahead) { // repaint the clouds a strip at a time, dissolve to the new picture, then leave them be for a while: they are the dearest thing to paint
+    const r = this.r, lt = quality.lite, rows = lt ? clamp(Math.round(dt * 70), 1, 4) : clamp(Math.round(dt * 300), 1, 5); if (this.rest > 0) this.rest -= dt; else if (lt && U.uUnder.value > .5); /* nobody looks at them from down there */ else if (this.k >= 1) { if (this.row === 0) { this.cloud.u.uS.value.copy(U.uSunDir.value); this.drift(U.uTime.value); }
       this.back.scissorTest = true; this.back.scissor.set(0, this.row, this.W, rows); this.cloud.render(r, this.back); this.row += rows; if (this.row >= this.H) { this.row = 0; this.k = 0; this.back.scissorTest = false; } }
-    else { this.k = Math.min(1, this.k + dt * .5); this.fade.u.a.value = this.front.texture; this.fade.u.b.value = this.back.texture; this.fade.u.k.value = this.k; this.fade.render(r, this.shown); if (this.k >= 1) [this.front, this.back] = [this.back, this.front]; }
+    else { this.k = Math.min(1, this.k + dt * .5); if (!lt || this.k >= 1 || this.turn++ % 3 === 0) { this.fade.u.a.value = this.front.texture; this.fade.u.b.value = this.back.texture; this.fade.u.k.value = this.k; this.fade.render(r, this.shown); } if (this.k >= 1) { [this.front, this.back] = [this.back, this.front]; this.rest = lt ? 24 : 5; } }
     r.setRenderTarget(null);
     const s = this.sun, d = U.uSunDir.value, n = this.fine(), tx = 124 / n; if (s.shadow.mapSize.x !== n) { s.shadow.mapSize.setScalar(n); s.shadow.map?.dispose(); s.shadow.map = null; }
     // the lit square moves in whole shadow dots, measured across the light from where it last stood, so edges don't crawl

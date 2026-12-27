@@ -36,6 +36,8 @@ Play on a phone or tablet with your thumbs, or on a computer with a mouse and ke
 
 It works both ways up, and best sideways. For full screen on an iPhone: Share, then Add to Home Screen. Graphics adjust themselves to the phone; you can also set them in the pause menu.
 
+To save battery, phones draw 30 pictures a second. For 60, choose Smoothest next to Motion in the pause menu.
+
 ## What there is to do
 
 - Cook dishes at the campfire. Each one gives a perk for a while, such as longer breath or faster swimming.

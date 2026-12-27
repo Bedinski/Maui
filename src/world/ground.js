@@ -63,8 +63,8 @@ export class Ground {
  vec3 col=sand; float gr=sp.r*(1.-sp.b);
  // grass and jungle floor
  float edge=smoothstep(.35,.62,gr+(n1.g-.5)*.55+(n2.r-.5)*.25);
- vec3 grass=mix(S(.30,.44,.14),S(.60,.68,.25),smoothstep(.25,.8,n0.r*.6+n1.g*.5)); grass=mix(grass,S(.72,.68,.32),smoothstep(.62,.85,n1.r)*.45); grass*=.80+.42*n2.g;
- vec3 floorC=mix(S(.24,.24,.12),S(.40,.34,.18),n1.r); grass=mix(grass,floorC,sf.b*.55*smoothstep(220.,60.,dist)); grass=mix(grass,S(.27,.43,.15)*(.7+.6*n1.g),smoothstep(60.,260.,dist)*.75);
+ vec3 grass=mix(S(.28,.46,.17),S(.50,.67,.27),smoothstep(.25,.8,n0.r*.6+n1.g*.5)); grass=mix(grass,S(.62,.71,.33),smoothstep(.62,.85,n1.r)*.40); grass*=.80+.42*n2.g;
+ vec3 floorC=mix(S(.24,.29,.15),S(.40,.38,.20),n1.r); grass=mix(grass,floorC,sf.b*.55*smoothstep(220.,60.,dist)); grass=mix(grass,S(.27,.43,.15)*(.7+.6*n1.g),smoothstep(60.,260.,dist)*.75);
  // close up: tufts in the open, fallen leaves under the trees
  float nf=smoothstep(24.,9.,dist)*step(.6,hgt); if(nf>0.&&edge>0.){ const mat2 M=mat2(.8,.6,-.6,.8); vec4 f1=smp(uNoise,M*p,M*dX,M*dY,vec2(.83)),f2=vec4(1.); if(sf.b>.35) f2=smp(uNoise,p.yx,dX.yx,dY.yx,vec2(.57)); vec4 g1=smp(uGrad,M*p,M*dX,M*dY,vec2(.83)); grass*=mix(1.,.62+.76*smoothstep(.30,.72,f1.g*.6+f1.r*.4),nf*.8); float lf=smoothstep(.21,.15,f2.b+(f1.a-.5)*.10)*smoothstep(.56,.70,n1.r*.7+f2.r*.3)*smoothstep(.35,.8,sf.b)*nf; grass=mix(grass,mix(S(.30,.23,.13),S(.47,.37,.18),f1.a),lf*.6); vec2 s3=vec2(M[0].x*g1.x+M[0].y*g1.y,M[1].x*g1.x+M[1].y*g1.y)*.83*.035*nf; gH+=vec3(s3.x,0.,s3.y)*edge; }
  // far slopes read as a roof of tree tops
@@ -74,7 +74,7 @@ export class Ground {
  float rk=smoothstep(.30,.62,sp.g+(n1.r-.5)*.5); if(rk>.01&&hgt>.5){ vec3 rh; vec3 rc=cliffPaint(vWP,bn,sf.a,rh); col=mix(col,rc,rk); gH=mix(gH,rh,rk); }
  // reef
  if(hgt<.2){ float re=smoothstep(.32,.60,sp.a+(n1.g-.5)*.5); if(re>.01){ vec3 rh; vec3 rc=reefPaint(vWP,bn,1.,rh); col=mix(col,rc,re*smoothstep(.2,-.5,hgt)); gH=mix(gH,rh,re); } }
- gN=bend(bn,gH);
+ gN=bend(bn,gH*mix(1.,.12+.88*smoothstep(.12,.62,uSunDir.y),smoothstep(-.4,.4,hgt)*(1.-rk))); // with the sun low, ripples in the sand would each throw a dark streak: ease them out
  col*=mix(1.,.55,sf.b*smoothstep(40.,120.,dist)*.6);
  // wet sand and the last lace of foam
  float sw=.16+.12*sin(uTime*.62+n0.r*14.)+n1.r*.12; float wet=smoothstep(sw+.55,sw,hgt)*step(-.6,hgt)*(1.-edge); col*=mix(1.,.62,wet); roughnessFactor=mix(roughnessFactor,.22,wet*.8); gN=normalize(mix(gN,bn,wet*.7));
