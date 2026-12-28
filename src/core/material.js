@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { U, quality } from './globals.js';
 import { GLSL_ALL } from './glsl.js';
+import { useBlock, lightsFromBlock } from './shared.js';
 // All solid things use one lighting recipe: a soft two-step cel ramp, cool painted shade, brush-stroke
 // variation in the colour, and proper under-water light (caustics, colour loss with depth).
 const LIGHTS = `#ifdef FOLIAGE
@@ -37,7 +38,7 @@ ${`vec2 w0 = 4.0 - 3.0 * st, w2 = 1.0 + 3.0 * st, o0 = ( 3.0 - 2.0 * st ) / w0 -
 shadow = ( w0.y * ( w0.x * SH( o0.x, o0.y ) + 7.0 * SH( o1.x, o0.y ) + w2.x * SH( o2.x, o0.y ) ) + 7.0 * ( w0.x * SH( o0.x, o1.y ) + 7.0 * SH( o1.x, o1.y ) + w2.x * SH( o2.x, o1.y ) ) + w2.y * ( w0.x * SH( o0.x, o2.y ) + 7.0 * SH( o1.x, o2.y ) + w2.x * SH( o2.x, o2.y ) ) ) / 144.0;`}
 #endif
 vec2 se = min( shadowCoord.xy, 1.0 - shadowCoord.xy ); shadow = mix( 1.0, shadow, smoothstep( 0.0, 0.07, min( se.x, se.y ) ) );` + s.slice(b + 8); else console.warn('shadow filter not replaced'); }
-const FRAG_LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= gSun;')
+const FRAG_LIGHTS = lightsFromBlock(THREE.ShaderChunk.lights_fragment_begin).replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= gSun;')
   .replace(/(getPointLightInfo\([^;]*;[\s\S]*?)(RE_Direct\([^;]*;)/, '$1if( directLight.color.r + directLight.color.g + directLight.color.b > 0.002 ) { $2 }'); // lamps that are off or far away cost nothing
 const WIND = {
   none: '',
@@ -87,6 +88,7 @@ gl_Position = projectionMatrix * mvPosition;`)
       .replace('#include <worldpos_vertex>', `#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0
 vec4 worldPosition = wp4;${lift ? ` worldPosition.xyz += uSunDir * vLeaf * ${lift.toFixed(2)}; /* a crown is not speckled by its own leaves, only shaded by what stands in front of it */` : ''}
 #endif`);
+    sh.vertexShader = useBlock(sh.vertexShader);
   };
   m.onBeforeCompile = (sh) => {
     patchVertex(sh);
@@ -121,7 +123,7 @@ ${post}
 outgoingLight=min(outgoingLight,vec3(6.));
 #include <opaque_fragment>
 if(uUnder<.5&&gUnder<.99) gl_FragColor.rgb=mix(airFog(gl_FragColor.rgb,vWP),gl_FragColor.rgb,gUnder);${ink ? '' : '\ngl_FragColor.a=1.-vLeaf; // no ink round every leaf'}`)
-      .replace('#include <fog_fragment>', '');
+      .replace('#include <fog_fragment>', ''); sh.fragmentShader = useBlock(sh.fragmentShader);
   };
   const k = 'm' + (key || id++) + wind + foliage + seaflex + paint + rim + lift;
   m.customProgramCacheKey = () => k;

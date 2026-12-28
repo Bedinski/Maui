@@ -108,6 +108,8 @@ export class Person {
     // solving limbs needs only angles, so each joint keeps its own turn in model space
     this.par = {}; this.off = {}; this.mq = {}; this.D = {}; this.w = {}; this.dir = shared.dir; for (const k of ORDER) { this.mq[k] = Q(); this.D[k] = Q(); this.w[k] = 0; let p = this.b[k].parent; const off = Q(); while (p && p !== o && !Object.values(this.b).includes(p)) { off.premultiply(p.quaternion); p = p.parent; } this.par[k] = p && p !== o ? Object.keys(this.b).find(n => this.b[n] === p) : null; this.off[k] = off; }
     this.held = [...ORDER.map(k => ({ n: this.b[k], q: this.b[k].quaternion.clone() }))]; this.pel = this.b.pelvis.position.clone(); this.m = { sit: 0, work: 0, eat: 0, wave: 0, spy: 0, kneel: 0, talk: 0, cheer: 0, pour: 0, rest: 0 }; this.s = {}; this.speed = 0; this.turn = 0; this.nod = 0; this.t = who.length * 3.7; this.lie = 0; this.seat = .46; this.p = V(); this.yaw = 0;
+    // between two poses nothing about a person changes, so their eighty bones are left alone
+    this.fresh = this.moved = true; const root = this.root, walk = root.updateMatrixWorld, bend = one.update; root.updateMatrixWorld = f => { if (f || this.fresh) { this.fresh = false; this.moved = true; walk.call(root, f); } }; one.update = () => { if (this.moved) { this.moved = false; bend.call(one); } };
   }
   // all of a person's parts hang directly on the model and share one set of bones, so the computer moves them once
   wear(m, one) { m.removeFromParent(); m.position.set(0, 0, 0); m.quaternion.identity(); m.scale.set(1, 1, 1); this.o.add(m); m.bind(one, new THREE.Matrix4()); m.frustumCulled = true; m.castShadow = m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(V(0, .95, 0), 1.25); m.boundingBox = new THREE.Box3(V(-1, -.2, -1), V(1, 2.2, 1)); }
@@ -121,7 +123,7 @@ export class Person {
   turnTo(k, x, y, z, w, par) { _q.setFromEuler(_e.set(x, y, z, 'YXZ')); if (par) _q.premultiply(this.D[par]); if (this.w[k] < .001) { this.D[k].copy(_q); this.w[k] = w; } else { this.D[k].slerp(_q, w / (this.w[k] + w)); this.w[k] = Math.min(1, this.w[k] + w); } }
   // s: {speed, sit, work, eat, wave, spy, kneel, talk, cheer, pour, face} as wishes; every one of them fades in and out
   update(dt, s = this.s) {
-    const m = this.m, T = this.t += dt, a = this.act; for (const k in m) m[k] = damp(m[k], s[k] ? 1 : 0, k === 'sit' || k === 'kneel' || k === 'rest' ? 5 : 8, dt); const sp = this.speed = damp(this.speed, s.speed || 0, 8, dt), wr = smooth(2.1, 4.4, sp), wm = smooth(.10, .9, sp); a.idle.setEffectiveWeight(1 - wm); a.walk.setEffectiveWeight(wm * (1 - wr)); a.run.setEffectiveWeight(wm * wr); a.walk.setEffectiveTimeScale(clamp(sp / 1.476 / this.k, .5, 1.9)); a.run.setEffectiveTimeScale(clamp(sp / 5.05, .62, 1.45));
+    this.fresh = true; const m = this.m, T = this.t += dt, a = this.act; for (const k in m) m[k] = damp(m[k], s[k] ? 1 : 0, k === 'sit' || k === 'kneel' || k === 'rest' ? 5 : 8, dt); const sp = this.speed = damp(this.speed, s.speed || 0, 8, dt), wr = smooth(2.1, 4.4, sp), wm = smooth(.10, .9, sp); a.idle.setEffectiveWeight(1 - wm); a.walk.setEffectiveWeight(wm * (1 - wr)); a.run.setEffectiveWeight(wm * wr); a.walk.setEffectiveTimeScale(clamp(sp / 1.476 / this.k, .5, 1.9)); a.run.setEffectiveTimeScale(clamp(sp / 5.05, .62, 1.45));
     for (const f of this.held) f.n.quaternion.copy(f.q); this.mx.update(dt); for (const f of this.held) f.q.copy(f.n.quaternion);
     const D = this.D, w = this.w, id = _t.identity(); for (const k of ORDER) { w[k] = 0; D[k].identity(); } const ease = (1 - Math.max(m.sit, m.rest, m.kneel, m.work, m.cheer, m.spy)) * (1 - wm) * .56; if (ease > .01) for (const s of [-1, 1]) this.limb(s > 0 ? 'la' : 'ra', s * .20, -1, -.02, id, ease); // arms hang a little closer than the recording has them
     const sit = m.sit, gr = m.rest * (1 - sit), kn = m.kneel * (1 - sit) * (1 - gr);
@@ -146,5 +148,5 @@ const _v2 = Q();
 // the whole cast is made while the game loads, so meeting someone never makes it stumble
 export function buildPeople(scene, src, clips) {
   const { rest, dir } = restPose(src), shared = { geo: {}, rest, dir, R: Object.fromEntries(Object.entries(rest).map(([k, r]) => [k, r.p])) }, group = new THREE.Group(); group.name = 'people'; scene.add(group); const all = {}; for (const k in LOOKS) { const p = all[k] = new Person(k, src, clips, shared); group.add(p.root); p.on = false; }
-  return { group, all, show(p, on) { if (p.on === on) return; p.on = on; on ? group.add(p.root) : p.root.removeFromParent(); } };
+  return { group, all, show(p, on) { if (p.on === on) return; p.on = on; p.fresh = true; on ? group.add(p.root) : p.root.removeFromParent(); } };
 }

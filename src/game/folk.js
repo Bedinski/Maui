@@ -108,8 +108,10 @@ export class Folk {
   // ---- moving about ----
   update(raw, dt) {
     const g = this.g, F = g.folk; this.tick++; if (this.day !== g.day) this.morning(this.day === undefined); this.prize(false); if (this.fish?.state === 'gone') { const o = this.fish; o.size = o.size0; o.kg = o.kg0; o.name = undefined; o.prize = false; this.fish = null; F.tip.got = 1; } this.prints.visible = g.slept && !F.met.tavita && !F.home; this.bottle.visible = !F.note && !F.met.imani && !F.home && !!(g.done.chest || g.heard.radio || F.met.tavita); this.clues(dt);
-    for (const k in this.P) this.live(k, dt); this.launch(dt);
+    this.face(); for (const k in this.P) this.live(k, dt); this.launch(dt);
   }
+  // which way the camera looks, and how far behind it somebody must be before even their shadow is out of sight
+  face() { const D = this.g.cam.getWorldDirection(this.ahead ||= V()), s = Math.max(U.uSunDir.value.y, .05), l = Math.sqrt(D.x * D.x + D.z * D.z) || 1; D.x /= l; D.z /= l; this.back = l < .5 ? -1e9 : -1.5 - 1.9 * Math.sqrt(1 - s * s) / s; }
   clues(dt) {
     const g = this.g, F = g.folk, fx = g.fx, R = Math.random, c = g.cam.position; if (g.slept && !F.met.mags && !F.home) { const e = this.ember, d = Math.hypot(c.x - e.x, c.z - e.z); if ((this.sm = (this.sm || 0) - dt) < 0 && d < 230) { this.sm = d < 60 ? .16 : .3; fx.add(0, e.x + (R() - .5) * .2, e.y + .5, e.z + (R() - .5) * .2, .3 + R() * .2, 1.5 + R() * .4, .1, .16 + R() * .1, 6 + R() * 2, [.82, .84, .86], .42, { grow: 6, spin: (R() - .5) * .5 }); if (d < 60) for (let i = 0; i < 2; i++) fx.add(3, e.x + (R() - .5) * .25, e.y + .12, e.z + (R() - .5) * .25, 0, .5, 0, .16 + R() * .1, .5 + R() * .3, undefined, .9, { grow: .55, st: 1.5 }); } }
     if (g.slept && !F.met.henrik && !F.home && U.uNight.value < .5) { const a = this.at.henrik, d = Math.hypot(c.x - a.x, c.z - a.z); if ((this.gl = (this.gl || 0) - dt) < 0 && d > 18) { this.gl = 1.1 + R() * 1.6; fx.add(4, a.x, a.y + 1.6, a.z, 0, 0, 0, clamp(d * .0055, .1, 1.1), .32, [6, 5.6, 4.4], 1, { grow: 1.6 }); } }
@@ -123,7 +125,7 @@ export class Folk {
     else { q.go = false; q.path = null; q.wt = 0; if (w.seat || w.near) { q.x += dx * Math.min(1, dt * 8); q.z += dz * Math.min(1, dt * 8); } let yaw = w.yaw; const pose = talk ? '' : w.pose; if (talk) { s.talk = 1; if (pd < 14) yaw = Math.atan2(px, pz); } else if (pose === 'lie') lie = 1; else if (pose) s[pose] = 1; if (w.nod) s.tip = .45; y = w.y; if (close && !talk && pose !== 'lie' && !w.nod) { const a = Math.atan2(px, pz) - q.yaw, t = Math.atan2(Math.sin(a), Math.cos(a)); s.look = clamp(t, -1, 1) * (Math.abs(t) < 2 ? 1 : 0); if (pd < 3.4 && (!pose || pose === 'talk' || pose === 'spy')) { yaw = Math.atan2(px, pz); s.spy = 0; } if (q.hi !== g.day && !w.seat && pd < 9) { q.hi = g.day; q.wv = 2.2; } } q.yaw = dampAngle(q.yaw, yaw, 6, dt); }
     if (!g.folk.met[k] && CREW.includes(k) && pd < 13 && q.hi !== -1 && !g.folk.home) { q.hi = -1; q.wv = 2.6; } if (q.wv > 0) { q.wv -= dt; if (!w.seat) { s.wave = 1; s.spy = s.kneel = 0; } } if (q.joy > 0) { q.joy -= dt; s.cheer = 1; } if (w.do) Object.assign(s, w.do);
     q.lie = clamp((q.lie || 0) + (lie ? dt * 1.6 : -dt * 1.8)); q.y = y ?? heightAt(q.x, q.z); const o = q.solid; o.x = q.x; o.z = q.z; o.y = q.y; q.tp.set(q.x, q.y + (w.seat ? 1.2 : s.rest || s.kneel || lie ? .85 : 1.45), q.z); b.p.set(q.x, q.y, q.z); b.yaw = q.yaw; b.lie = q.lie; b.seat = w.seat || .46;
-    q.t = (q.t || 0) + dt; const every = f2 > 40 ? 5 : f2 > 20 ? 2 : 1; if ((this.tick + CREW.indexOf(k) + 9) % every === 0) { b.update(Math.min(q.t, .2), s); q.t = 0; }
+    q.t = (q.t || 0) + dt; const D = this.ahead, hid = (q.x - c.x) * D.x + (q.z - c.z) * D.z < this.back, every = hid ? 6 : f2 > 40 ? 5 : f2 > 20 ? 2 : 1; /* behind you, and so is their shadow */ if ((this.tick + CREW.indexOf(k) + 9) % every === 0) { b.update(Math.min(q.t, .2), s); q.t = 0; }
   }
   // Finds a way round the camp pieces and trees: a coarse grid between here and there, searched once per walk.
   // Blocked squares are slow instead of impossible, so somebody boxed in still gets out.
@@ -142,7 +144,7 @@ export class Folk {
   launch() {
     const g = this.g; if (g.mode === 'end') return; const on = this.sailing() && this.has('kitchen'); if (!on) { if (this.sail) { g.boat.visible = false; g.boatWay = null; this.sail = false; } return; } const m = this.mooring(), h = g.hour; if (!this.sail) { this.sail = true; g.boat.visible = true; if (h < 16.8) { g.audio.play('horn'); g.ui.toast('Ada’s boat is coming in', 'skiff'); } } const t = h < 17 ? smooth(16.5, 17, h) : h > 23 ? 1 - smooth(23, 23.4, h) : 1; g.boatWay = { x: m.x, z: m.z + (1 - t) * 120, yaw: h > 23 ? 0 : Math.PI, v: t < .98 && t > .01 ? 1 : 0 };
   }
-  stage(dt) { this.tick++; for (const k in this.P) if (this.P[k].seat) this.live(k, dt); }
+  stage(dt) { this.tick++; this.face(); for (const k in this.P) if (this.P[k].seat) this.live(k, dt); }
   // ---- the day everybody goes home ----
   gather(b) { const g = this.g, L = CREW.filter(k => g.folk.met[k]); L.forEach((k, i) => { const a = 2.6 + (i - (L.length - 1) / 2) * .62, x = b.x + Math.sin(a) * 3.3, z = b.z + Math.cos(a) * 3.3; this.P[k].seat = { x, z, y: heightAt(x, z), yaw: Math.atan2(b.x - x, b.z - z), pose: 'cheer', snap: 1 }; }); return L.length; }
   part() { const g = this.g, F = g.folk; for (const k in this.P) this.P[k].seat = null; F.home = g.day; F.fame = Math.max(F.fame, 0); F.met.mags ||= g.day; F.wish = { day: 0, by: {} }; for (const f of ['met_mags']) g.once(f); this.wishes(); this.sp = {}; }

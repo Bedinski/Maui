@@ -47,6 +47,7 @@ vec3 reefPaint(vec3 p,vec3 n,float k,out vec3 g){
 `;
 const chunkGeo = (seg) => { const n = seg + 3, p = [], ix = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const sk = i === 0 || j === 0 || i === n - 1 || j === n - 1; p.push(Math.min(Math.max(i - 1, 0), seg) / seg * 32, sk ? -1 : 0, Math.min(Math.max(j - 1, 0), seg) / seg * 32); } for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; if ((i + j) & 1) ix.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); else ix.push(a, a + n, a + n + 1, a, a + n + 1, a + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(ix); return g; };
+const byD = (a, b) => a.d - b.d;
 export class Ground {
   constructor(scene) {
     this.mat = makeMat({
@@ -87,8 +88,8 @@ export class Ground {
   update(cam) {
     if (this.seen === view.n) return; this.seen = view.n;
     this.fr.setFromProjectionMatrix(this.mx.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const l of this.levels) l.m.count = 0; const c = cam.position;
-    const L = this.list; L.length = 0; for (const k of this.chunks) { const d = k.d = Math.hypot(k.s.center.x - c.x, k.s.center.z - c.z); if (d > 90) { const r = k.s.radius; k.s.radius += .8 + d * .08; const on = this.fr.intersectsSphere(k.s); k.s.radius = r; if (!on) continue; } L.push(k); } L.sort((a, b) => a.d - b.d); // nearest first, so hidden ground is skipped
-    for (const k of L) { const l = this.levels.find(l => k.d < l.d); const m = l.m, a = m.instanceMatrix.array, o = m.count++ * 16; a.fill(0, o, o + 16); a[o] = a[o + 5] = a[o + 10] = a[o + 15] = 1; a[o + 12] = k.x; a[o + 14] = k.z; }
+    const L = this.list; L.length = 0; for (const k of this.chunks) { const x = k.s.center.x - c.x, z = k.s.center.z - c.z, d = k.d = Math.sqrt(x * x + z * z); if (d > 90) { const r = k.s.radius; k.s.radius += .8 + d * .08; const on = this.fr.intersectsSphere(k.s); k.s.radius = r; if (!on) continue; } L.push(k); } L.sort(byD); // nearest first, so hidden ground is skipped
+    for (const k of L) { let n = 0; while (k.d >= this.levels[n].d) n++; const m = this.levels[n].m, a = m.instanceMatrix.array, o = m.count++ * 16; a.fill(0, o, o + 16); a[o] = a[o + 5] = a[o + 10] = a[o + 15] = 1; a[o + 12] = k.x; a[o + 14] = k.z; }
     for (const l of this.levels) { const a = l.m.instanceMatrix; l.m.visible = l.m.count > 0; a.clearUpdateRanges(); a.addUpdateRange(0, l.m.count * 16); a.needsUpdate = true; }
   }
 }

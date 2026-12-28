@@ -5,12 +5,13 @@ import { rockDist, rockNormal } from '../world/rocks.js';
 import { waterHeight } from '../world/ocean.js';
 import { makeMat } from '../core/material.js';
 import { Body } from './body.js';
+import { Near } from '../core/near.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const _a = V(), _b = V(), _c = V(), _n = V(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion();
 const MID = .98, EDGE = 350; // past EDGE a current turns swimmers back; everything worth finding lies well inside
 export class Player {
   constructor(scene, cam, fx, ocean) {
-    this.scene = scene; this.cam = cam; this.fx = fx; this.ocean = ocean; this.p = V(); this.v = V(); this.yaw = Math.PI; this.camYaw = 0; this.camPitch = -.1; this.arm = 3.6; this.shoulder = 0; this.look = V(); this.solids = []; this.body = new Body(); scene.add(this.body.root); this.fov = 62; this.kick = V(); this.roll = 0; this.shake = 0; this.pull = 0; this.canMove = true; this.gear = { mask: false, spear: false, fins: false, tank: false }; this.mod = { breath: 1, deep: 18, swim: 1, draw: 1, slow: 0, light: 0, line: 1, range: 1 }; this.cold = 0; this.breathMax = 38; this.breath = 38; this.swim = false; this.under = false; this.grounded = true; this.stepD = 0; this.noise = 3; this.on = {}; this.turn = 0; this.face = new THREE.Quaternion(); this.focus = 0; this.time = 0; this.dist = 3.6; this.camPos = V(); this.camReady = false; this.lookV = [0, 0];
+    this.scene = scene; this.cam = cam; this.fx = fx; this.ocean = ocean; this.p = V(); this.v = V(); this.yaw = Math.PI; this.camYaw = 0; this.camPitch = -.1; this.arm = 3.6; this.shoulder = 0; this.look = V(); this.solids = []; this.near = new Near(); this.body = new Body(); scene.add(this.body.root); this.fov = 62; this.kick = V(); this.roll = 0; this.shake = 0; this.pull = 0; this.canMove = true; this.gear = { mask: false, spear: false, fins: false, tank: false }; this.mod = { breath: 1, deep: 18, swim: 1, draw: 1, slow: 0, light: 0, line: 1, range: 1 }; this.cold = 0; this.breathMax = 38; this.breath = 38; this.swim = false; this.under = false; this.grounded = true; this.stepD = 0; this.noise = 3; this.on = {}; this.turn = 0; this.face = new THREE.Quaternion(); this.focus = 0; this.time = 0; this.dist = 3.6; this.camPos = V(); this.camReady = false; this.lookV = [0, 0];
     this.spear = { state: 'hand', p: V(), v: V(), t: 0, tension: 0, f: null, pull: 0 }; this.makeLine();
   }
   async load() { await this.body.load(); }
@@ -20,10 +21,10 @@ export class Player {
   // spear back in the hand, whatever it was doing; a fish on it swims free
   stow() { const s = this.spear; if (s.f) { s.f.state = 'swim'; s.f.fear = 1; s.f.from = this.p.clone(); s.f.v.set(0, 0, 0); } s.f = s.lock = s.sd = s.dir = s.from = null; s.state = 'hand'; s.tension = s.pull = 0; s.surge = false; this.target = null; this.line.visible = false; }
   floor(x, y, z) { // highest thing to stand on below y+step
-    let g = heightAt(x, z), n = null; if (rockDist(x, y + .2, z) < 1.4) { for (let h = y + .62; h > Math.max(g, y - 1.2); h -= .08) if (rockDist(x, h, z) < 0) { if (h < y + .6) { g = Math.max(g, h + .08); n = 1; } break; } } for (const s of this.solids) { if (!s.flat) continue; if ((x - s.x) ** 2 + (z - s.z) ** 2 < s.r * s.r && s.top < y + .55 && s.top > g) g = s.top; } return g;
+    let g = heightAt(x, z), n = null; if (rockDist(x, y + .2, z) < 1.4) { for (let h = y + .62; h > Math.max(g, y - 1.2); h -= .08) if (rockDist(x, h, z) < 0) { if (h < y + .6) { g = Math.max(g, h + .08); n = 1; } break; } } for (const s of this.near.of(this.solids, x, z)) { if (!s.flat) continue; const dx = x - s.x, dz = z - s.z; if (dx * dx + dz * dz < s.r * s.r && s.top < y + .55 && s.top > g) g = s.top; } return g;
   }
   blockers(r, lo, hi) { // slide round trunks, boulders and camp pieces
-    for (const s of this.solids) { const dx = this.p.x - s.x, dz = this.p.z - s.z, R = r + s.r; if (dx > R || dx < -R || dz > R || dz < -R) continue; if (s.off || lo > (s.palm ? s.h : s.y + s.h) || hi < s.y - .4 || s.flat) continue; const d2 = dx * dx + dz * dz; if (d2 < R * R && d2 > 1e-6) { const d = Math.sqrt(d2), k = (R - d) / d; this.p.x += dx * k; this.p.z += dz * k; const vn = (this.v.x * dx + this.v.z * dz) / d; if (vn < 0) { this.v.x -= vn * dx / d; this.v.z -= vn * dz / d; } } }
+    for (const s of this.near.of(this.solids, this.p.x, this.p.z)) { const dx = this.p.x - s.x, dz = this.p.z - s.z, R = r + s.r; if (dx > R || dx < -R || dz > R || dz < -R) continue; if (s.off || lo > (s.palm ? s.h : s.y + s.h) || hi < s.y - .4 || s.flat) continue; const d2 = dx * dx + dz * dz; if (d2 < R * R && d2 > 1e-6) { const d = Math.sqrt(d2), k = (R - d) / d; this.p.x += dx * k; this.p.z += dz * k; const vn = (this.v.x * dx + this.v.z * dz) / d; if (vn < 0) { this.v.x -= vn * dx / d; this.v.z -= vn * dz / d; } } }
   }
   update(dt, i, rawDt) {
     this.time += dt; const water = waterHeight(this.p.x, this.p.z); this.water = water; const act = this.canMove; const aimKey = act && this.gear.spear && !this.busy && (i.aim || i.fire) && this.spear.state === 'hand'; this.aiming = aimKey;

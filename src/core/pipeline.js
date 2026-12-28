@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { U, quality } from './globals.js';
 import { GLSL_ALL } from './glsl.js';
 import { Pass, rt } from './gpu.js';
+import { sendShared } from './shared.js';
 // solid things -> water and see-through things -> light shafts -> under-water look -> bloom -> paint filter
 export class Pipeline {
   constructor(renderer, scene, camera) {
@@ -65,7 +66,7 @@ void main(){ vec4 c0=texture2D(tD,vUv); vec3 o=texture2D(t,vUv).rgb; vec3 res=o;
   render(ocean, sun, surfY) {
     const r = this.r, cam = this.cam, sc = this.scene; const cu = this.cu; cu.uInvP.value.copy(cam.projectionMatrixInverse); cu.uCamW.value.copy(cam.matrixWorld); this.frame++;
     const y = cam.position.y - surfY; U.uUnder.value = y < 0 ? 1 : 0;
-    { const n = quality.lite ? (this.half ? 1 : 2) * (this.calm ? 3 : 1) : quality.lean ? 2 : 1; r.shadowMap.autoUpdate = this.frame % n === 0 || this.frame < 2; } /* swaying leaves need few new shadows, a running player needs many */ r.setRenderTarget(this.a); r.clear(); r.render(sc, cam);
+    { const n = quality.lite ? (this.half ? 1 : 2) * (this.calm ? 3 : 1) : quality.lean ? 2 : 1; r.shadowMap.autoUpdate = this.frame % n === 0 || this.frame < 2; } /* swaying leaves need few new shadows, a running player needs many */ sendShared(r, sc, cam, sun); r.setRenderTarget(this.a); r.clear(); r.render(sc, cam);
     cu.tDepth.value = this.a.depthTexture; this.copy.u.tC.value = this.a.texture; this.copy.render(r, this.b);
     const o = ocean.mat.uniforms; o.tScene.value = this.a.texture; o.tDepth.value = this.a.depthTexture; o.uVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); o.uView.value.copy(cam.matrixWorldInverse); o.uNF.value.set(cam.near, cam.far);
     r.autoClear = false; r.setRenderTarget(this.b); r.render(this.sea, cam); r.autoClear = true;
