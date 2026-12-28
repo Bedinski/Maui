@@ -7,7 +7,7 @@ export class Arrange {
   constructor(g) { this.g = g; this.on = false; this.b = null; }
   can(b) { return b.k !== 'skiff' && !(b.k === 'signal' && this.g.lit); } // the boat goes where you steer it, and a lit signal stays lit
   get any() { return this.g.built.some(b => this.can(b)); }
-  start() { const g = this.g; if (!this.any || g.dinner.on || g.player.ride) return g.audio.play('deny'); g.setPanel(null); this.on = true; this.b = null; g.audio.play('click'); }
+  start() { const g = this.g; g.perch.leave(true); if (!this.any || g.dinner.on || g.player.ride) return g.audio.play('deny'); g.setPanel(null); this.on = true; this.b = null; g.audio.play('click'); }
   stop() { this.on = false; this.b = null; }
   step(i) {
     const g = this.g, P = g.player, c = g.cam.position, d = g.cam.getWorldDirection(V()); let best = null, m = 1e9, at = null; for (const b of g.built) { if (!this.can(b)) continue; const r = of(b.k)?.r || .8, q = V(b.x, b.tp ? b.tp.y : b.y + .8, b.z); if (Math.hypot(b.x - P.p.x, b.z - P.p.z) - r > 8.5) continue; const v = q.clone().sub(c), l = v.length(), wide = Math.min(.6, r / l), a = Math.acos(clamp(v.dot(d) / l, -1, 1)); if (a > .42 + wide) continue; const s = a - wide * .5 + l * .02; if (s < m) { m = s; best = b; at = q; } }

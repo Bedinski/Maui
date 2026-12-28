@@ -61,6 +61,7 @@ A new game asks how you want to play. **Survival** has hunger, thirst, a last br
 - Glide. Imani knows how to build a glider. Jump off something high, then jump again in the air. Specks rising in the air mark warm spots that lift you up.
 - Keep an aquarium with up to six of the kinds you have caught. Dinner guests like it.
 - Rearrange your camp from the pack: move any piece, or take it down and get everything back.
+- Take a seat. Log seats at camp have four stools with a view: sit down, look around, and walk off when you have had enough.
 - Watch the sky and sea: storms, shining water, bait balls and a passing whale. Storms wash things ashore.
 
 ## Run it yourself
