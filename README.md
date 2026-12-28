@@ -54,7 +54,7 @@ A new game asks how you want to play. **Survival** has hunger, thirst, a last br
 - Set crab pots, keep a fish pond and take a small boat out to the far reef.
 - Build a radio and follow Ada's story to the smugglers' boat and the false light.
 - Fill the reef book. Finished pages unlock a recipe, camp pieces and pearls.
-- Get everyone home. Or stay, and Ada brings guests by boat to your beach restaurant.
+- Get everyone home. Or stay, and Ada brings guests by boat to your beach restaurant. Tavita, Imani and Henrik take turns to visit, also if you never found them.
 - Follow treasure maps. They turn up in wrecks, bottles and from friends. Make a shovel, find the red cross and dig: eight chests, on land and under water.
 - Heal the reef. Five gardens lie under nets and wreckage. Clear them, plant coral, and in a day or two the colour and the fish come back. A healthier reef has bigger fish.
 - Make friends with a wild pig. Offer it fruit three times. It follows you, sniffs out small finds and shows you where to dig.

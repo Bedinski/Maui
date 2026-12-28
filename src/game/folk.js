@@ -37,8 +37,11 @@ export class Folk {
   // who lives here now, and who comes to eat tonight
   here() { const F = this.g.folk; return CREW.filter(k => F.met[k] && (!F.home || k === 'mags')); }
   guests(day = this.g.day) {
-    const F = this.g.folk; if (!F.home) return this.here(); const r = seeded(day * 53 + 7), n = [0, 2, 2, 3, 4, 4][stars(F.fame)], pool = [...CREW.slice(1), ...GUESTS]; for (let i = pool.length - 1; i > 0; i--) { const j = r() * (i + 1) | 0; [pool[i], pool[j]] = [pool[j], pool[i]]; } return (day <= F.home + 1 || day % 4 === 0 ? ['ada', ...pool] : pool).slice(0, n);
+    const F = this.g.folk; if (!F.home) return this.here(); const r = seeded(day * 53 + 7), n = [0, 2, 2, 3, 4, 4][stars(F.fame)], old = CREW.slice(1), mix = L => { for (let i = L.length - 1; i > 0; i--) { const j = r() * (i + 1) | 0; [L[i], L[j]] = [L[j], L[i]]; } return L; };
+    const L = day <= F.home + 1 || day % 4 === 0 ? ['ada'] : [], shy = this.fresh(day), v = mix([...GUESTS]); for (let i = 0; i < shy.length; i++) L.push(shy[(day + i) % shy.length]); // whoever you never met comes first
+    return [...new Set([...L, old[day % old.length], v[0], ...mix([...old, ...v.slice(1)])])].slice(0, n); // then the old friends in turn, one every evening, and new faces beside them
   }
+  fresh(day = this.g.day) { const F = this.g.folk; return F.home ? CREW.filter(k => k !== 'mags' && !(F.met[k] < day)) : []; } // still strangers when this day began, so nobody leaves the moment you say hello
   sailing() { const F = this.g.folk, h = this.g.hour; return !!F.home && this.g.day > F.home && h > 16.5 && h < 23.4; }
   ashore(k) { const h = this.g.hour; return this.sailing() && h > 17 && h < 23 && this.guests().includes(k); }
   // ---- first meetings and talk ----
@@ -144,7 +147,7 @@ export class Folk {
   landing(n) { const b = this.base(), x = (this.mooring().x + b.x) / 2 + (n - 1.5) * 1.3; let z = b.z; while (heightAt(x, z) > .35 && z < b.z + 70) z += .5; return { x, z, y: heightAt(x, z) }; }
   mooring() { if (this.moor) return this.moor; const b = this.base(); let best = null, bs = -1e9; for (let dx = -40; dx <= 40; dx += 8) { const x = b.x + dx; let z = b.z + 10; while (heightAt(x, z) > -2.4 && z < 260) z += 2; let m = 9; for (let t = 0; t <= 110; t += 6) m = Math.min(m, rockDist(x, -1, z + t), -heightAt(x, z + t) - 1.4); const s = Math.min(m, 3) * 10 - Math.abs(dx) * .3 - (z - b.z) * .2; if (s > bs) { bs = s; best = { x, z: z + 3 }; } } return this.moor = best; }
   launch() {
-    const g = this.g; if (g.mode === 'end') return; const on = this.sailing() && this.has('kitchen'); if (!on) { if (this.sail) { g.boat.visible = false; g.boatWay = null; this.sail = false; } return; } const m = this.mooring(), h = g.hour; if (!this.sail) { this.sail = true; g.boat.visible = true; if (h < 16.8) { g.audio.play('horn'); g.ui.toast('Ada’s boat is coming in', 'skiff'); } } const t = h < 17 ? smooth(16.5, 17, h) : h > 23 ? 1 - smooth(23, 23.4, h) : 1; g.boatWay = { x: m.x, z: m.z + (1 - t) * 120, yaw: h > 23 ? 0 : Math.PI, v: t < .98 && t > .01 ? 1 : 0 };
+    const g = this.g; if (g.mode === 'end') return; const on = this.sailing() && this.has('kitchen'); if (!on) { if (this.sail) { g.boat.visible = false; g.boatWay = null; this.sail = false; } return; } const m = this.mooring(), h = g.hour; if (!this.sail) { this.sail = true; g.boat.visible = true; if (h < 16.8) { g.audio.play('horn'); g.ui.toast(this.fresh().some(k => this.guests().includes(k)) ? 'Ada’s boat is coming in, with <b>somebody new</b> aboard' : 'Ada’s boat is coming in', 'skiff'); } } const t = h < 17 ? smooth(16.5, 17, h) : h > 23 ? 1 - smooth(23, 23.4, h) : 1; g.boatWay = { x: m.x, z: m.z + (1 - t) * 120, yaw: h > 23 ? 0 : Math.PI, v: t < .98 && t > .01 ? 1 : 0 };
   }
   stage(dt) { this.tick++; this.face(); for (const k in this.P) if (this.P[k].seat) this.live(k, dt); }
   // ---- the day everybody goes home ----
