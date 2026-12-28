@@ -1,5 +1,7 @@
 // The reef book: what there is to find, where to look for it, and what a finished page earns.
 import { SPECIES } from '../world/fish.js';
+import { MAPS, PATCHES } from './sites.js';
+import { ICON } from './items.js';
 export const DAYFISH = Object.keys(SPECIES).filter(k => SPECIES[k].food > 0 && !SPECIES[k].night);
 const HINT = { tang: 'All over the reef', butterfly: 'Close to the corals', sergeant: 'In striped crowds near camp', fusilier: 'Blue rivers of fish', angel: 'Around the rock towers', parrot: 'Munching on coral', snapper: 'Over the reef flats', grouper: 'Sulking under deep ledges', trevally: 'Fast silver packs', mahi: 'Open water past the arch', barracuda: 'Alone at the outer reef' };
 export const PAGES = [
@@ -8,6 +10,8 @@ export const PAGES = [
   { k: 'night', n: 'Hidden in the dark', verb: 'Look after sunset', win: 'Three pearls', list: [['soldier', 'Soldierfish', 'Spear one after dark'], ['lantern', 'Lantern fish', 'Tiny lights at night'], ['lobster', 'Spiny lobster', 'Walks the sand at night'], ['octopus', 'Reef octopus', 'Looks just like a rock']] },
   { k: 'legends', n: 'Old fish with names', verb: 'Land all three', win: 'Camp piece: trophy board', list: [['grumble', 'Old Grumble', 'Rules the grotto by day'], ['queen', 'The Silver Queen', 'Hunts when the gulls gather'], ['shadow', 'The Long Shadow', 'Outer reef, dawn and dusk']] },
   { k: 'places', n: 'Places', verb: 'Go and see', win: 'Three pearls', list: [['falls', 'The waterfall', 'Follow the sound inland'], ['lookout', 'The lookout', 'The best view on the island'], ['arch', 'The great arch', 'Out past the reef flats'], ['grotto', 'The grotto', 'A light under the west cliff'], ['cutter', 'The smugglers’ boat', 'Deep, off the southeast'], ['garden', 'The glowing garden', 'Very deep, off the southwest']] },
+  { k: 'buried', n: 'Buried treasure', verb: 'Follow the old maps and dig', win: 'Camp piece: golden turtle', list: MAPS.map(m => [m.k, m.got, m.where]) },
+  { k: 'heal', n: 'The reef, healing', verb: 'Clear the wreckage and plant coral', win: 'Three pearls', list: PATCHES.map(p => [p.k, p.n, p.where]) },
 ];
 const LOOK = { turtle: 'tang', manta: 'manta', shark: 'shark', jelly: 'jelly', whale: 'whale', lobster: 'lobster', octopus: 'octopus', grumble: 'grouper', queen: 'trevally', shadow: 'barracuda' };
 const DRAW = { // small pictures for the ones that are not fish
@@ -25,6 +29,7 @@ function fish(k) { // the same outline the 3D fish is built from
   const fin = (a, e, g) => `<path d="M${L(a.map(([t]) => [t, g * at(e, t) * .8]))}L${L([...a].reverse().map(([t, h]) => [t, g * (at(e, t) + h)]))}z" fill="${s.fin[0]}"/>`, tail = `<path d="M${L(s.tail)}L${L([[1.02, 0]])}L${L([...s.tail].reverse().map(([t, y, q]) => [t, -(q ?? y)]))}z" fill="${s.fin.at(-1)}"/>`, id = 'g' + k;
   const eye = s.eye?.[0] ?? 62; return `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${s.body.map((c, i) => `<stop offset="${i / (s.body.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient></defs>${tail}${fin(s.dorsal, s.top, 1)}${fin(s.anal, s.bot, -1)}<path d="M${L(s.top)}L${L([...s.bot].reverse().map(([t, y]) => [t, -y]))}z" fill="url(#${id})"/><circle cx="${X(eye / 512)}" cy="${Y(at(s.top, eye / 512) * .22)}" r="1.900" fill="#0a1218" stroke="#fff" stroke-width=".7"/>`;
 }
-export const picture = k => cache[k] ||= `<svg viewBox="0 0 100 58" aria-hidden="true">${DRAW[k] || fish(SPECIES[k] ? k : LOOK[k])}</svg>`;
-export const found = (g, page, k) => page === 'fish' || k === 'soldier' ? !!g.log[k] : !!g.book[k];
+const old = k => ICON[MAPS.find(m => m.k === k)?.icon] || (PATCHES.some(p => p.k === k) ? ICON.coral : null);
+export const picture = k => cache[k] ||= old(k)?.replace('<svg', '<svg class="sm"') || `<svg viewBox="0 0 100 58" aria-hidden="true">${DRAW[k] || fish(SPECIES[k] ? k : LOOK[k])}</svg>`;
+export const found = (g, page, k) => page === 'buried' ? g.maps[k] === 3 : page === 'heal' ? !!g.heal[k]?.done : page === 'fish' || k === 'soldier' ? !!g.log[k] : !!g.book[k];
 export const count = (g, p) => p.list.filter(([k]) => found(g, p.k, k)).length;

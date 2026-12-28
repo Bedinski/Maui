@@ -10,7 +10,7 @@ import { bindDepth } from '../core/material.js';
 import { DISHES } from './recipes.js';
 import { ITEMS, known } from './items.js';
 import { CAST, CREW, GUESTS, HEARTS, hearts, NOTE, VALUE, WORTH, stars } from './cast.js';
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), _v = V(), RAWF = ['small', 'firm', 'fast', 'crab'], USE = { radio: 2.3, shelter: 2.6, rack: 1.9, rain: 1.8, hammock: 1.9, oven: 1.9, fire: 1.7 }, FAR = quality.lite ? 55 : 95;
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), _v = V(), RAWF = ['small', 'firm', 'fast', 'crab'], SIDE = ['lime', 'coconut', 'grape', 'frond', 'truffle'], USE = { radio: 2.3, shelter: 2.6, rack: 1.9, rain: 1.8, hammock: 1.9, oven: 1.9, fire: 1.7 }, FAR = quality.lite ? 55 : 95;
 export const freshFolk = () => ({ met: {}, love: {}, fed: {}, wish: { day: 0, by: {} }, swap: { day: 0, got: [] }, box: {}, nights: 0, plates: 0, last: 0, auto: 1, fame: 0, note: 0, tip: { day: 0, got: 0 }, home: 0 });
 // The other survivors: finding them, where they are through the day, what they want, and what they do for the camp.
 export class Folk {
@@ -31,7 +31,7 @@ export class Folk {
     this.big = g.life.all.filter(f => ['grouper', 'snapper', 'parrot'].includes(f.k) && !f.legend && !f.school);
   }
   has(k) { return this.g.built.find(b => b.k === k); }
-  hungry(k) { const F = this.g.folk; return !F.home && !!F.met[k] && this.g.day - Math.max(F.fed[k] || 0, F.met[k]) >= 2; }
+  hungry(k) { const F = this.g.folk; return !this.g.calm && !F.home && !!F.met[k] && this.g.day - Math.max(F.fed[k] || 0, F.met[k]) >= 2; }
   speaking(k) { const n = CAST[k].n; return this.g.deep.say.some(s => s.who === n); }
   say(k, lines, wait = 0) { this.g.deep.speak(CAST[k].n, lines, wait); }
   // who lives here now, and who comes to eat tonight
@@ -48,7 +48,7 @@ export class Folk {
   love(k, n) { const F = this.g.folk, a = hearts(F.love[k]); F.love[k] = (F.love[k] || 0) + n; if (hearts(F.love[k]) > a) { this.P[k].b.m.cheer = 0; this.P[k].joy = 1.6; this.gifts(k, 1.4); return true; } return false; }
   // ---- what everyone would like tonight ----
   wishes() {
-    const g = this.g, F = g.folk; if (F.wish.day !== g.day) F.wish = { day: g.day, by: {} }; const all = [...new Set([...this.here(), ...this.guests()])], easy = k => k === 'thermidor' ? !!(g.book.lobster || g.inv.lobster || F.box.lobster) : k === 'steak' ? ['trevally', 'mahi', 'barracuda'].some(s => g.log[s]) : k === 'platter' ? !!(g.inv.prime || F.box.prime) : true;
+    const g = this.g, F = g.folk; if (F.wish.day !== g.day) F.wish = { day: g.day, by: {} }; const all = [...new Set([...this.here(), ...this.guests()])], easy = k => k === 'thermidor' ? !!(g.book.lobster || g.inv.lobster || F.box.lobster) : k === 'steak' ? ['trevally', 'mahi', 'barracuda'].some(s => g.log[s]) : k === 'platter' ? !!(g.inv.prime || F.box.prime) : k === 'truffled' ? !!(g.inv.truffle || F.box.truffle) : k === 'paella' ? !!(g.book.lobster || g.inv.lobster || F.box.lobster) : true;
     for (const k of all) if (!F.wish.by[k]) { const r = seeded(g.day * 97 + Object.keys(CAST).indexOf(k) * 13 + 5), used = Object.values(F.wish.by), L = DISHES.filter(d => known(g, d) && easy(d.k)).flatMap(d => Array(used.includes(d.k) ? 1 : CAST[k].like.includes(d.k) ? 5 : 2).fill(d.k)); F.wish.by[k] = !F.nights || !L.length ? 'meal' : L[r() * L.length | 0]; }
   }
   // the kitchen cooks from your pack and from the cool box
@@ -58,7 +58,7 @@ export class Folk {
   spend(dish, box) { const g = this.g, B = g.folk.box, take = k => { if (!box && g.inv[k] > 0) g.inv[k]--; else B[k]--; }, c = this.cost(dish); for (const k in c) for (let i = 0; i < c[k]; i++) take(k === 'raw' ? RAWF.find(q => (box ? 0 : g.inv[q] || 0) + (B[q] || 0) > 0) : k); }
   // somebody eats what you made: they grow fonder of you and leave something in return
   serve(k, dish, { q = 1, late = false, auto = false, quiet = false } = {}) {
-    const g = this.g, F = g.folk, C = CAST[k], want = F.wish.by[k] === dish, old = CREW.includes(k); let pts = VALUE[dish] * (want || dish === 'cup' ? 1 : .6) * (q ? 1 : .45) + (q === 2 ? 1.5 : 0) - (late ? .5 : 0) + (dish !== 'cup' && this.has('huts') ? 1 : 0); if (auto) pts *= .6; if (F.home) pts *= 1.25; const R = Math.random, goods = {}; let left = Math.max(pts * 1.15, .5); const L = [...C.pay].sort(() => R() - .5).slice(0, dish === 'cup' ? 1 : 2); for (const [i, w] of L.entries()) { const n = i ? Math.round(left / WORTH[w]) : Math.max(1, Math.round(left * (L.length > 1 ? .6 : 1) / WORTH[w])); if (n > 0) { goods[w] = n; left -= n * WORTH[w]; } if (left < .3) break; }
+    const g = this.g, F = g.folk, C = CAST[k], want = F.wish.by[k] === dish, old = CREW.includes(k); let pts = VALUE[dish] * (want || dish === 'cup' ? 1 : .6) * (q ? 1 : .45) + (q === 2 ? 1.5 : 0) - (late ? .5 : 0) + (dish !== 'cup' && this.has('huts') ? 1 : 0) + (dish !== 'cup' && g.aqua.n > 2 ? .6 : 0); if (auto) pts *= .6; if (F.home) pts *= 1.25; const R = Math.random, goods = {}; let left = Math.max(pts * 1.15, .5); const L = [...C.pay].sort(() => R() - .5).slice(0, dish === 'cup' ? 1 : 2); for (const [i, w] of L.entries()) { const n = i ? Math.round(left / WORTH[w]) : Math.max(1, Math.round(left * (L.length > 1 ? .6 : 1) / WORTH[w])); if (n > 0) { goods[w] = n; left -= n * WORTH[w]; } if (left < .3) break; }
     if (dish !== 'cup') { F.fed[k] = g.day; F.plates++; F.pearl = (F.pearl || 0) + (want ? 1 : .4) + (q === 2 ? .7 : 0) + (F.home ? 1 : 0); if (F.pearl >= 6 && !auto) { F.pearl -= 6; goods.pearl = 1; } } for (const w in goods) quiet ? g.inv[w] = (g.inv[w] || 0) + goods[w] : g.give(w, goods[w]); const up = this.love(k, dish === 'cup' ? .5 : !q ? .5 : want ? (q === 2 ? 4 : 3) : 1); if (F.home) { const a = stars(F.fame); F.fame += dish === 'cup' ? .25 : want ? 1 + q * .25 : .5; if (stars(F.fame) > a) g.wait(1.5).then(() => { g.ui.card(`${stars(F.fame)} stars`, 'Word is getting round. More guests will come', 'Your beach kitchen'); g.audio.play('goal'); }); } if (old && !F.met[k]) this.meet2(k); return { k, dish, want, q, goods, up };
   }
   meet2(k) { this.g.folk.met[k] = this.g.day; this.gifts(k, 1); } // someone you never found, sailing back as a guest
@@ -77,7 +77,7 @@ export class Folk {
     const g = this.g, F = g.folk; if (!F.auto || !this.has('kitchen') || F.last >= day || !this.box()) return; const L = this.guests(day), got = {}; let n = 0; const keep = g.day; g.day = day; for (const k of L) { if (F.fed[k] === day) continue; const d = F.wish.day === day && F.wish.by[k], dish = d && this.can(d, true) ? d : this.can('meal', true) ? 'meal' : null; if (!dish) continue; this.spend(dish, true); const s = this.serve(k, dish, { auto: true, quiet: true }); for (const w in s.goods) got[w] = (got[w] || 0) + s.goods[w]; n++; } g.day = keep; if (!n) return; F.last = day; F.nights++; const t = Object.entries(got).map(([k, v]) => `${ITEMS[k]} <b>+${v}</b>`).join(', '); g.wait(4).then(() => g.ui.toast(`Mags served ${n} ${n === 1 ? 'dinner' : 'dinners'} last night. ${t}`, 'kitchen'));
   }
   box() { return Object.values(this.g.folk.box).reduce((a, b) => a + (b || 0), 0); }
-  store(inn) { const g = this.g, B = g.folk.box, L = [...RAWF, 'lobster', 'prime']; for (const k of L) { if (inn) { B[k] = (B[k] || 0) + (g.inv[k] || 0); g.inv[k] = 0; } else { g.inv[k] = (g.inv[k] || 0) + (B[k] || 0); B[k] = 0; } } if (inn) for (const k of ['lime', 'coconut', 'grape', 'frond']) { const n = Math.min(g.inv[k] || 0, Math.max(0, 4 - (B[k] || 0))); B[k] = (B[k] || 0) + n; g.inv[k] -= n; } else for (const k of ['lime', 'coconut', 'grape', 'frond']) { g.inv[k] = (g.inv[k] || 0) + (B[k] || 0); B[k] = 0; } g.audio.play('pick'); }
+  store(inn) { const g = this.g, B = g.folk.box, L = [...RAWF, 'lobster', 'prime']; for (const k of L) { if (inn) { B[k] = (B[k] || 0) + (g.inv[k] || 0); g.inv[k] = 0; } else { g.inv[k] = (g.inv[k] || 0) + (B[k] || 0); B[k] = 0; } } if (inn) for (const k of SIDE) { const n = Math.min(g.inv[k] || 0, Math.max(0, 4 - (B[k] || 0))); B[k] = (B[k] || 0) + n; g.inv[k] -= n; } else for (const k of SIDE) { g.inv[k] = (g.inv[k] || 0) + (B[k] || 0); B[k] = 0; } g.audio.play('pick'); }
   // ---- crab pots and the pond ----
   fillPot(b) { const g = this.g; if (b.st.day >= g.day) return; const r = seeded(g.day * 31 + Math.round(b.x * 7 + b.z * 3)), deep = b.y < -4.5; b.st = { day: g.day, crab: 1 + (r() < .6 ? 1 : 0), lobster: deep && r() < .55 ? 1 : 0 }; }
   emptyPot(b) { const g = this.g, s = b.st; for (const k of ['crab', 'lobster']) if (s[k]) { g.give(k, s[k]); s[k] = 0; } g.audio.play('catch'); g.nod(.3); g.save(); }

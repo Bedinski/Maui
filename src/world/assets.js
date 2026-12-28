@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { fromStandard, bindDepth } from '../core/material.js';
 import { U, quality } from '../core/globals.js';
+import { normalAt } from './height.js';
 const L = new GLTFLoader(), cache = new Map();
 export const loadGLB = (n) => { if (!cache.has(n)) cache.set(n, L.loadAsync(`./models/${quality.lite && !n.endsWith('_far') ? 'lite/' : ''}${n}.glb`)); return cache.get(n); };
 const merge = (g) => { let out = null; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (o.isMesh && !out) { const geo = o.geometry.clone(); for (const k of Object.keys(geo.attributes)) { const a = geo.attributes[k]; if (!(a.array instanceof Float32Array) || a.isInterleavedBufferAttribute) { const n = a.itemSize, f = new Float32Array(a.count * n); for (let i = 0; i < a.count; i++) for (let j = 0; j < n; j++) f[i * n + j] = a.getComponent(i, j); geo.setAttribute(k, new THREE.BufferAttribute(f, n)); } } geo.applyMatrix4(o.matrixWorld); out = { geo, mat: o.material }; } }); return out; };
@@ -44,3 +45,5 @@ export class Scatter {
 }
 const _e = new THREE.Euler(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 export function place(x, y, z, yaw, s, n = null, tilt = 1, sy = 1) { _q.setFromAxisAngle(UP, yaw); if (n) { _q2.setFromUnitVectors(UP, _p.copy(UP).lerp(n, tilt).normalize()); _q.premultiply(_q2); } return new THREE.Matrix4().compose(_p.set(x, y, z), _q, _s.set(s, s * sy, s)); }
+// puts a camp piece on its feet: upright, or lying along the ground if it is a mat or a path
+export function stand(o, x, z, yaw, flat) { _q.setFromAxisAngle(UP, yaw); if (flat) _q.premultiply(_q2.setFromUnitVectors(UP, normalAt(x, z, _p))); o.quaternion.copy(_q); }

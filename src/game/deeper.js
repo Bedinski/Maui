@@ -13,7 +13,7 @@ import { LINES, WHO, call } from './story.js';
 import { freshFolk } from './folk.js';
 import { CAST } from './cast.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), RAW = Object.keys(GROUP), NEWS = { storm: 'A storm is blowing in', ball: 'Gulls are gathering over the reef', glow: 'The sea is shining tonight', whale: 'A whale is passing outside the reef' };
-export const fresh = () => ({ up: { lungs: 0, belt: 0, lamp: 0, barb: 0, bands: 0, knife: 0, flame: 0 }, folk: freshFolk(), perks: [], rest: 0, book: {}, pages: {}, heard: {}, wash: { day: 0, got: [] }, told: {} });
+export const fresh = () => ({ up: { lungs: 0, belt: 0, lamp: 0, barb: 0, bands: 0, knife: 0, flame: 0 }, folk: freshFolk(), perks: [], rest: 0, book: {}, pages: {}, heard: {}, wash: { day: 0, got: [] }, told: {}, calm: 0, maps: {}, heal: {}, pet: {}, dug: { day: 0, got: [] }, fly: 0, bottles: 0 });
 export const raw = I => RAW.reduce((n, k) => n + (I[k] || 0), 0), grillable = I => raw(I) - (I.lobster || 0);
 // Everything past the first camp: cooking, pearls, the reef book, the radio, and what each day brings.
 export class Deeper {
@@ -65,7 +65,7 @@ export class Deeper {
   }
   update(raw, dt) { // while playing, every frame
     const g = this.g, P = g.player, on = k => g.perks.some(p => p[0] === k); for (const p of g.perks) p[1] -= dt; if (g.perks.some(p => p[1] <= 0)) { const e = g.perks.find(p => p[1] <= 0); g.ui.toast(`${PERKS[e[0]].n} has worn off`); g.perks = g.perks.filter(p => p[1] > 0); }
-    Object.assign(P.mod, mods(g.up, on, g.rest === g.day)); if (g.done.moon) { P.mod.deep = 99; P.mod.light = Math.max(P.mod.light, 1.25); } if (P.cold > .5 && !g.seen.cold) { g.did('cold'); g.ui.toast('It’s cold this deep. Your air runs out faster'); }
+    Object.assign(P.mod, mods(g.up, on, g.rest === g.day)); if (g.done.moon) { P.mod.deep = 99; P.mod.light = Math.max(P.mod.light, 1.25); } if (P.cold > .5 && !g.seen.cold && !g.calm) { g.did('cold'); g.ui.toast('It’s cold this deep. Your air runs out faster'); }
     if (this.lastDay !== g.day) this.morning(this.lastDay === undefined); this.day(dt); this.watch(dt); this.voices(dt); if ((this.ht = (this.ht || 0) - raw) < 0) { this.ht = .5; g.ui.perks([...g.perks.map(([k, t]) => [k, t / PERK_TIME]), ...(g.rest === g.day ? [['rest', 1]] : [])]); }
     if (this.visitors.whale.visible && P.under) { this.song = (this.song || 4) - dt; if (this.song < 0) { this.song = 11 + Math.random() * 9; g.audio.play('whale', clamp(1.3 - this.visitors.whale.position.distanceTo(P.p) / 260, .2, 1)); } }
   }
